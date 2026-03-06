@@ -33,13 +33,16 @@ static void print_help() {
         << "  --release              release C flags\n"
         << "  --verbose              print shell commands\n\n"
         << "emit options:\n"
-        << "  -o, --out <file>       write generated C file\n";
+        << "  -o, --out <file>       write generated C file\n\n"
+        << "new options:\n"
+        << "  --type <app|lib|bare>\n"
+        << "  --template <default|http-app|cli-tool>\n";
 }
 
 static int cmd_emit(int argc, char** argv, const ProjectConfig& cfg) {
     std::string target = cfg.entry;
     std::string out = cfg.build_dir + "/out.c";
-    bool use_cache = true;
+    FrontendOptions opts;
 
     int i;
     for (i = 2; i < argc; ++i) {
@@ -51,7 +54,9 @@ static int cmd_emit(int argc, char** argv, const ProjectConfig& cfg) {
             }
             out = argv[++i];
         } else if (arg == "--no-cache") {
-            use_cache = false;
+            opts.use_cache = false;
+        } else if (arg == "--verbose") {
+            opts.verbose = true;
         } else if (arg.size() > 0 && arg[0] == '-') {
             std::cerr << "error: unknown option for emit: " << arg << "\n";
             return 1;
@@ -60,17 +65,20 @@ static int cmd_emit(int argc, char** argv, const ProjectConfig& cfg) {
         }
     }
 
-    return run_frontend_pipeline(target, true, out, use_cache);
+    opts.cache_salt = cfg.cc + "|" + cfg.cflags;
+    return run_frontend_pipeline(target, true, out, opts);
 }
 
 static int cmd_check(int argc, char** argv, const ProjectConfig& cfg) {
     std::string target = cfg.entry;
-    bool use_cache = true;
+    FrontendOptions opts;
     int i;
     for (i = 2; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--no-cache") {
-            use_cache = false;
+            opts.use_cache = false;
+        } else if (arg == "--verbose") {
+            opts.verbose = true;
         } else if (arg.size() > 0 && arg[0] == '-') {
             std::cerr << "error: unknown option for check: " << arg << "\n";
             return 1;
@@ -78,7 +86,8 @@ static int cmd_check(int argc, char** argv, const ProjectConfig& cfg) {
             target = arg;
         }
     }
-    return run_frontend_pipeline(target, false, "", use_cache);
+    opts.cache_salt = cfg.cc + "|" + cfg.cflags;
+    return run_frontend_pipeline(target, false, "", opts);
 }
 
 static int cmd_build_like(int argc, char** argv, const ProjectConfig& cfg, const std::string& runtime_src_dir,
@@ -90,7 +99,7 @@ static int cmd_build_like(int argc, char** argv, const ProjectConfig& cfg, const
     std::string out_bin = build_dir + "/" + cfg.name;
     bool emit_c_only = false;
     bool verbose = false;
-    bool use_cache = true;
+    FrontendOptions opts;
 
     std::vector<std::string> run_args;
     bool after_dash_dash = false;
@@ -136,13 +145,14 @@ static int cmd_build_like(int argc, char** argv, const ProjectConfig& cfg, const
         } else if (arg == "--emit-c") {
             emit_c_only = true;
         } else if (arg == "--no-cache") {
-            use_cache = false;
+            opts.use_cache = false;
         } else if (arg == "--debug") {
             cflags = "-g -O0 -DDEBUG -Wall -Wextra";
         } else if (arg == "--release") {
             cflags = "-O3 -DNDEBUG -Wall -Wextra";
         } else if (arg == "--verbose") {
             verbose = true;
+            opts.verbose = true;
         } else if (arg.size() > 0 && arg[0] == '-') {
             std::cerr << "error: unknown option: " << arg << "\n";
             return 1;
@@ -158,7 +168,8 @@ static int cmd_build_like(int argc, char** argv, const ProjectConfig& cfg, const
         return 1;
     }
 
-    if (run_frontend_pipeline(entry, true, c_path, use_cache) != 0) {
+    opts.cache_salt = cc + "|" + cflags + "|" + runtime_src_dir;
+    if (run_frontend_pipeline(entry, true, c_path, opts) != 0) {
         return 1;
     }
 
@@ -231,7 +242,8 @@ static int cmd_clean(int argc, char** argv, const ProjectConfig& cfg) {
     return 0;
 }
 
-static int scaffold_project(const std::string& name, const std::string& type) {
+static int scaffold_project(const std::string& name, const std::string& type,
+                            const std::string& template_name) {
     if (name.empty()) {
         std::cerr << "error: project name is required\n";
         return 1;
@@ -250,6 +262,10 @@ static int scaffold_project(const std::string& name, const std::string& type) {
     bool is_lib = (type == "lib");
     if (!(type == "app" || is_lib || is_bare)) {
         std::cerr << "error: invalid project type: " << type << "\n";
+        return 1;
+    }
+    if (!(template_name == "default" || template_name == "http-app" || template_name == "cli-tool")) {
+        std::cerr << "error: invalid template: " << template_name << "\n";
         return 1;
     }
 
@@ -284,6 +300,19 @@ static int scaffold_project(const std::string& name, const std::string& type) {
         main_body += "int add(int a, int b) {\n";
         main_body += "    return a + b\n";
         main_body += "}\n";
+    } else if (template_name == "http-app") {
+        main_body += "import http\n\n";
+        main_body += "int main() {\n";
+        main_body += "    server = http.listen(8080)\n";
+        main_body += "    print(\"http server fd={server}\")\n";
+        main_body += "    return 0\n";
+        main_body += "}\n";
+    } else if (template_name == "cli-tool") {
+        main_body += "import shell\n\n";
+        main_body += "int main() {\n";
+        main_body += "    shell.exec(\"echo cli-tool template\")\n";
+        main_body += "    return 0\n";
+        main_body += "}\n";
     } else {
         main_body += "int main() {\n";
         main_body += "    print(\"hello from ";
@@ -306,6 +335,10 @@ static int scaffold_project(const std::string& name, const std::string& type) {
     conf += entry;
     conf += "\nbuild    = build/\ncc       = gcc\ncflags   = -O2 -Wall -Wextra\nthreads  = true\n";
     conf += "gc       = boehm\nstd      = true\n";
+    conf += "cache    = true\n";
+    conf += "profile  = dev\n";
+    conf += "runtime_http = true\n";
+    conf += "runtime_thread = true\n";
 
     if (!write_file(conf_path, conf)) {
         std::cerr << "error: failed to write " << conf_path << "\n";
@@ -349,17 +382,29 @@ static int scaffold_project(const std::string& name, const std::string& type) {
         return 1;
     }
 
+    if (template_name == "cli-tool") {
+        std::string wdir = name + "/wrappers";
+        std::string edir = name + "/extern";
+        ensure_dir(wdir);
+        ensure_dir(edir);
+        write_file(wdir + "/ncurses.h",
+                   "#ifndef PROJECT_NCURSES_H\n#define PROJECT_NCURSES_H\n#include <ncurses.h>\n#endif\n");
+        write_file(edir + "/ncurses.smt",
+                   "module extern.ncurses\nextern \"ncurses.h\" {\n    int initscr()\n    int endwin()\n}\n");
+    }
+
     return 0;
 }
 
 static int cmd_new(int argc, char** argv) {
     if (argc < 3) {
-        std::cerr << "error: usage: smelt new <name> [--type <app|lib|bare>]\n";
+        std::cerr << "error: usage: smelt new <name> [--type <app|lib|bare>] [--template <default|http-app|cli-tool>]\n";
         return 1;
     }
 
     std::string name;
     std::string type = "app";
+    std::string template_name = "default";
 
     int i;
     for (i = 2; i < argc; ++i) {
@@ -370,6 +415,12 @@ static int cmd_new(int argc, char** argv) {
                 return 1;
             }
             type = argv[++i];
+        } else if (arg == "--template") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --template expects a value\n";
+                return 1;
+            }
+            template_name = argv[++i];
         } else if (arg.size() > 0 && arg[0] == '-') {
             std::cerr << "error: unknown option: " << arg << "\n";
             return 1;
@@ -381,7 +432,7 @@ static int cmd_new(int argc, char** argv) {
         }
     }
 
-    return scaffold_project(name, type);
+    return scaffold_project(name, type, template_name);
 }
 
 int run_cli(int argc, char** argv) {

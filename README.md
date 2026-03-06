@@ -36,12 +36,14 @@ Compiler caching:
 - `.smeltcache/check/*.ok` caches successful `smelt check` inputs
 - `.smeltcache/emit/*.c` caches generated C for `emit/build/run`
 - disable per-invocation with `--no-cache`
+- use `--verbose` to print cache hit/miss traces
 
 CLI status:
 
 - Implemented: `new`, `build`, `run`, `check`, `emit`, `clean`
 - Config defaults are read from `.smeltconf` when present (`name`, `entry`, `build`, `cc`, `cflags`)
 - `make dogfood` exercises real scaffold/build/run/clean flows in temp projects
+- `smelt new` templates: `default`, `http-app`, `cli-tool`
 
 Runtime status:
 
@@ -54,6 +56,13 @@ Module/import status:
 
 - `import` resolution follows source-relative, `src/`, then `std/`
 - `check/emit/build/run` now parse transitive imported modules before continuing
+- wildcard imports are supported (`import pkg.*`)
+- import cycle detection reports explicit dependency cycles
+
+C wrapper foundation:
+
+- stdlib extern wrappers include `std/http.smt`, `std/shell.smt`, and `std/ncurses.smt`
+- `cli-tool` scaffolding creates `wrappers/ncurses.h` and `extern/ncurses.smt`
 
 ## Layout
 

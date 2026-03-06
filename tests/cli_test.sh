@@ -22,4 +22,12 @@ trap 'rm -rf "$TMP_ROOT"' EXIT INT TERM
 [ -f "$TMP_ROOT/demo_bare/main.smt" ]
 [ -f "$TMP_ROOT/demo_bare/.smeltconf" ]
 
+"$SMELT_BIN" new "$TMP_ROOT/demo_http" --template http-app
+[ -f "$TMP_ROOT/demo_http/src/main.smt" ]
+grep -q "import http" "$TMP_ROOT/demo_http/src/main.smt"
+
+"$SMELT_BIN" new "$TMP_ROOT/demo_cli" --template cli-tool
+[ -f "$TMP_ROOT/demo_cli/wrappers/ncurses.h" ]
+[ -f "$TMP_ROOT/demo_cli/extern/ncurses.smt" ]
+
 echo "cli tests passed"

@@ -5,8 +5,10 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <limits.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <stdlib.h>
 
 namespace smelt {
 namespace cli {
@@ -120,6 +122,14 @@ std::string dirname_of(const std::string& path) {
         return "/";
     }
     return path.substr(0, slash);
+}
+
+std::string canonical_path(const std::string& path) {
+    char buf[PATH_MAX];
+    if (realpath(path.c_str(), buf)) {
+        return std::string(buf);
+    }
+    return path;
 }
 
 std::string shell_quote(const std::string& s) {

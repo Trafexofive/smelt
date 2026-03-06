@@ -26,6 +26,7 @@ bool copy_file(const std::string& src, const std::string& dst);
 bool path_exists(const std::string& path);
 bool ensure_dir(const std::string& path);
 std::string dirname_of(const std::string& path);
+std::string canonical_path(const std::string& path);
 
 std::string shell_quote(const std::string& s);
 int run_shell(const std::string& cmd, bool verbose);

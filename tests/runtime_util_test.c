@@ -1,5 +1,6 @@
 #include "runtime/smelt_http.h"
 #include "runtime/smelt_math.h"
+#include "runtime/smelt_shell.h"
 #include "runtime/smelt_str.h"
 
 #include <stdio.h>
@@ -47,6 +48,11 @@ int main(void) {
         return 1;
     }
     smelt_http_close(fd);
+
+    if (smelt_shell_exec("true") != 0) {
+        fprintf(stderr, "shell exec failed\n");
+        return 1;
+    }
 
     printf("runtime util tests passed\n");
     return 0;

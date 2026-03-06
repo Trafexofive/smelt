@@ -103,6 +103,9 @@ bool Parser::parse_import_decl() {
         return false;
     }
     while (match(TOK_DOT)) {
+        if (match(TOK_STAR)) {
+            break;
+        }
         if (!consume(TOK_IDENT, "expected identifier after '.' in module path")) {
             return false;
         }
