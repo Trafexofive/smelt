@@ -1,5 +1,10 @@
 module client
 
-int get(str url) {
-    return -1
+import shell
+
+int get(str url, bool body = false) {
+    if body {
+        return shell.exec("curl -fsS " + url)
+    }
+    return shell.exec("curl -fsS -o /dev/null " + url)
 }

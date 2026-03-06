@@ -46,6 +46,7 @@ else
     run_repo "$DEFAULT_ROOT/http_quickstart"
     run_repo "$DEFAULT_ROOT/cli_toolkit"
     run_repo "$DEFAULT_ROOT/tui_ncurses_demo"
+    run_repo "$DEFAULT_ROOT/stdlib_qol"
 fi
 
 echo "repository example tests passed"
