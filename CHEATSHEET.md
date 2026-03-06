@@ -60,6 +60,8 @@ import app.*
 make test                 # full suite
 make test-escalation      # escalation syntax corpus
 make test-examples        # repository examples end-to-end
+make examples-list        # list repository examples
+make example/tcp_echo     # run one repository example
 make dogfood              # scaffold/build/run workflow
 ```
 

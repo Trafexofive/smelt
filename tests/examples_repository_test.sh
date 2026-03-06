@@ -2,6 +2,7 @@
 set -eu
 
 SMELT_BIN="${SMELT_BIN:-$(pwd)/build/smelt}"
+DEFAULT_ROOT="examples/repository"
 
 run_repo() {
     repo_dir="$1"
@@ -17,9 +18,34 @@ run_repo() {
     fi
 }
 
-run_repo examples/repository/tcp_echo
-run_repo examples/repository/http_quickstart
-run_repo examples/repository/cli_toolkit
-run_repo examples/repository/tui_ncurses_demo
+resolve_repo_path() {
+    name="$1"
+    if [ -d "$name" ]; then
+        printf '%s\n' "$name"
+        return 0
+    fi
+    if [ -d "$DEFAULT_ROOT/$name" ]; then
+        printf '%s\n' "$DEFAULT_ROOT/$name"
+        return 0
+    fi
+    return 1
+}
+
+if [ "$#" -gt 0 ]; then
+    for arg in "$@"; do
+        if ! repo_dir="$(resolve_repo_path "$arg")"; then
+            echo "unknown example repo: $arg"
+            echo "available repos:"
+            ls -1 "$DEFAULT_ROOT"
+            exit 1
+        fi
+        run_repo "$repo_dir"
+    done
+else
+    run_repo "$DEFAULT_ROOT/tcp_echo"
+    run_repo "$DEFAULT_ROOT/http_quickstart"
+    run_repo "$DEFAULT_ROOT/cli_toolkit"
+    run_repo "$DEFAULT_ROOT/tui_ncurses_demo"
+fi
 
 echo "repository example tests passed"

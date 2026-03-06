@@ -23,6 +23,8 @@ make dogfood
 make test-runtime
 make test-cache-module
 make test-examples
+make examples-list
+make example/tcp_echo
 ```
 
 Configurable pipeline knobs:
