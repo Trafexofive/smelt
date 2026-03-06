@@ -8,8 +8,6 @@ extern "smelt_net.h" {
     int smelt_net_tcp_write(int fd, *byte buf, int len)
     int smelt_net_tcp_write_cstr(int fd, str s)
     void smelt_net_tcp_close(int fd)
-    int smelt_net_chat_server_run(int port, int max_clients)
-    int smelt_net_chat_client_headless(str host, int port, str nick, str msg, int timeout_sec)
 
     int smelt_net_tcp_echo_server_once(int port)
     int smelt_net_tcp_echo_client_once(str host, int port, str msg)
@@ -41,14 +39,6 @@ int tcp_write_str(int fd, str s) {
 
 void tcp_close(int fd) {
     smelt_net_tcp_close(fd)
-}
-
-int chat_server_run(int port, int max_clients = 0) {
-    return smelt_net_chat_server_run(port, max_clients)
-}
-
-int chat_client_headless(str host, int port, str nick, str msg, int timeout_sec = 2) {
-    return smelt_net_chat_client_headless(host, port, nick, msg, timeout_sec)
 }
 
 int tcp_echo_server_once(int port) {
