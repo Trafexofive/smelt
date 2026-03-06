@@ -19,6 +19,7 @@ make
 ```sh
 make test
 make test-escalation
+make dogfood
 ```
 
 Configurable pipeline knobs:
@@ -32,6 +33,7 @@ CLI status:
 
 - Implemented: `new`, `build`, `run`, `check`, `emit`, `clean`
 - Config defaults are read from `.smeltconf` when present (`name`, `entry`, `build`, `cc`, `cflags`)
+- `make dogfood` exercises real scaffold/build/run/clean flows in temp projects
 
 ## Layout
 
