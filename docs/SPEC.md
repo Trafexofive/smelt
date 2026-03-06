@@ -786,7 +786,7 @@ make clean                   # remove build/
 make install                 # install smelt to /usr/local/bin
 make uninstall               # remove from /usr/local/bin
 make test                    # build and run test suite
-make run f=examples/hello.smt  # build and run a specific example
+make run f=examples/micro/hello/main.smt  # build and run a specific example
 ```
 
 ### Compiler Flags
