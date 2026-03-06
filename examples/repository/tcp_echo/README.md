@@ -1,6 +1,7 @@
 # tcp_echo
 
 A real runnable one-shot TCP echo server and ncurses-capable client demo.
+The Smelt entrypoint uses `std/net`; native binaries also share the same runtime `smelt_net` implementation.
 
 ## Quick Commands
 
@@ -13,10 +14,11 @@ make native-smoke      # run server + headless client and assert echo roundtrip
 make smoke             # full smelt + native smoke
 ```
 
-Smelt entrypoint also exposes:
+Smelt entrypoint modes:
 
 ```sh
-smelt run src/main.smt -- --run_native --port 19090
+smelt run src/main.smt -- --mode server --port 19090
+smelt run src/main.smt -- --mode client --host 127.0.0.1 --port 19090 --msg "hello"
 ```
 
 ## Manual Demo

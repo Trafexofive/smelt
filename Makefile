@@ -69,6 +69,7 @@ test-runtime:
 		src/runtime/smelt_math.c \
 		src/runtime/smelt_http.c \
 		src/runtime/smelt_shell.c \
+		src/runtime/smelt_net.c \
 		-o build/tests/runtime_util_test \
 		-pthread
 	./build/tests/runtime_util_test

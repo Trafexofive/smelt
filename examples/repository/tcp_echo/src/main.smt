@@ -1,22 +1,30 @@
 module main
 
-import shell
+import net
 
 args {
+    str mode = "server"      // server | client
+    str host = "127.0.0.1"
     int port = 19090
+    str msg  = "ping from tcp_echo"
     bool verbose = true
-    bool run_native = false
 }
 
 int main() {
-    if args.run_native {
-        cmd = "./build/tcp_server {args.port}"
-        return shell.exec(cmd)
+    if args.mode == "server" {
+        if args.verbose {
+            print("tcp_echo server listening on {args.port}")
+        }
+        return net.tcp_echo_server_once(args.port)
     }
 
-    if args.verbose {
-        print("tcp_echo native server command: ./build/tcp_server {args.port}")
-        print("or: make run-server PORT={args.port}")
+    if args.mode == "client" {
+        if args.verbose {
+            print("tcp_echo client -> {args.host}:{args.port}")
+        }
+        return net.tcp_echo_client_once(args.host, args.port, args.msg)
     }
-    return 0
+
+    print("invalid mode: {args.mode}")
+    return 1
 }

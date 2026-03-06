@@ -1,16 +1,33 @@
 #include "runtime/smelt_http.h"
 #include "runtime/smelt_math.h"
+#include "runtime/smelt_net.h"
 #include "runtime/smelt_shell.h"
 #include "runtime/smelt_str.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+
+struct echo_server_args {
+    int port;
+    int rc;
+};
+
+static void* run_echo_server(void* ptr) {
+    struct echo_server_args* args = (struct echo_server_args*)ptr;
+    args->rc = smelt_net_tcp_echo_server_once(args->port);
+    return 0;
+}
 
 int main(void) {
     smelt_str s = smelt_str_from_cstr("Smelt Tools");
     smelt_str up;
     smelt_str low;
     int fd;
+    struct echo_server_args args;
+    pthread_t th;
+    int started;
 
     if (!smelt_str_contains_cstr(&s, "Tools")) {
         fprintf(stderr, "contains failed\n");
@@ -51,6 +68,24 @@ int main(void) {
 
     if (smelt_shell_exec("true") != 0) {
         fprintf(stderr, "shell exec failed\n");
+        return 1;
+    }
+
+    args.port = 19191;
+    args.rc = 1;
+    started = pthread_create(&th, 0, run_echo_server, &args);
+    if (started != 0) {
+        fprintf(stderr, "echo server thread failed\n");
+        return 1;
+    }
+    sleep(1);
+    if (smelt_net_tcp_echo_client_once("127.0.0.1", args.port, "runtime-echo") != 0) {
+        fprintf(stderr, "echo client failed\n");
+        return 1;
+    }
+    (void)pthread_join(th, 0);
+    if (args.rc != 0) {
+        fprintf(stderr, "echo server failed\n");
         return 1;
     }
 

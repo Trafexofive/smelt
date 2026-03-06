@@ -362,10 +362,10 @@ int run_frontend_pipeline(const std::string& source_path, bool emit_c, const std
 int compile_c_file(const std::string& cc, const std::string& cflags, const std::string& c_path,
                    const std::string& out_path, const std::string& runtime_src_dir, bool verbose) {
     std::string rt = shell_quote(runtime_src_dir);
-    std::string cmd = cc + " " + cflags + " " + shell_quote(c_path) +
+    std::string cmd = cc + " " + cflags + " -I" + rt + " " + shell_quote(c_path) +
                       " " + rt + "/smelt_gc.c " + rt + "/smelt_str.c " + rt + "/smelt_thread.c " +
                       rt + "/smelt_channel.c " + rt + "/smelt_math.c " + rt + "/smelt_http.c " +
-                      rt + "/smelt_shell.c -pthread -o " + shell_quote(out_path);
+                      rt + "/smelt_shell.c " + rt + "/smelt_net.c -pthread -o " + shell_quote(out_path);
     return run_shell(cmd, verbose);
 }
 

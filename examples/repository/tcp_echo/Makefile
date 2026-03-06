@@ -3,6 +3,8 @@ ENTRY ?= src/main.smt
 BUILD_DIR ?= build
 OUT ?= $(BUILD_DIR)/tcp_echo
 SMELT_FLAGS ?=
+REPO_ROOT ?= ../../..
+RUNTIME_DIR ?= $(REPO_ROOT)/src/runtime
 
 NATIVE_CC ?= gcc
 NATIVE_CFLAGS ?= -O2 -Wall -Wextra
@@ -27,11 +29,15 @@ run:
 
 native-server:
 	@mkdir -p $(BUILD_DIR)
-	$(NATIVE_CC) $(NATIVE_CFLAGS) native/tcp_server.c -o $(BUILD_DIR)/tcp_server
+	$(NATIVE_CC) $(NATIVE_CFLAGS) -I$(RUNTIME_DIR) \
+		native/tcp_server.c $(RUNTIME_DIR)/smelt_net.c \
+		-o $(BUILD_DIR)/tcp_server
 
 native-client:
 	@mkdir -p $(BUILD_DIR)
-	$(NATIVE_CC) $(NATIVE_CFLAGS) -Iwrappers native/tui_client.c -o $(BUILD_DIR)/tui_client $(NCURSES_LIB)
+	$(NATIVE_CC) $(NATIVE_CFLAGS) -I$(RUNTIME_DIR) \
+		native/tui_client.c $(RUNTIME_DIR)/smelt_net.c \
+		-o $(BUILD_DIR)/tui_client $(NCURSES_LIB)
 
 native: native-server native-client
 
