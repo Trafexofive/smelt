@@ -21,7 +21,7 @@ SRC := \
 
 OBJ := $(SRC:src/%.cpp=$(BUILD_DIR)/%.o)
 
-.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli test-runtime test-cache-module dogfood run install uninstall
+.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli test-runtime test-cache-module test-examples dogfood run install uninstall
 
 all: CXXFLAGS += -O2 -DNDEBUG
 all: $(TARGET)
@@ -40,7 +40,7 @@ $(BUILD_DIR)/%.o: src/%.cpp
 clean:
 	rm -rf $(BUILD_DIR)
 
-test: test-smoke test-pipeline test-cli test-runtime test-cache-module dogfood
+test: test-smoke test-pipeline test-cli test-runtime test-cache-module test-examples dogfood
 
 test-smoke: $(TARGET)
 	./tests/smoke_test.sh
@@ -75,6 +75,9 @@ test-runtime:
 
 test-cache-module: $(TARGET)
 	./tests/cache_module_test.sh
+
+test-examples: $(TARGET)
+	./tests/examples_repository_test.sh
 
 dogfood: $(TARGET)
 	./tests/dogfood_test.sh

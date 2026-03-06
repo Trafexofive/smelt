@@ -13,7 +13,16 @@ Examples are organized as folder-based mini projects.
 
 ## Repository
 
-- `repository/tcp_echo/` skeleton app-style project layout.
+- `repository/tcp_echo/` repository-grade TCP service skeleton.
+- `repository/http_quickstart/` HTTP starter with args and module split.
+- `repository/cli_toolkit/` CLI starter with wildcard imports and shell integration.
+- `repository/tui_ncurses_demo/` TUI starter with ncurses wrapper foundation.
+
+Run all repository examples end-to-end:
+
+```sh
+make test-examples
+```
 
 ## Escalation
 

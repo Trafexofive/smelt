@@ -22,6 +22,7 @@ make test-escalation
 make dogfood
 make test-runtime
 make test-cache-module
+make test-examples
 ```
 
 Configurable pipeline knobs:
