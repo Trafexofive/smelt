@@ -1,28 +1,24 @@
 module main
 
-import net
+import chat.server
+import chat.client
 
 args {
     str mode = "server"      // server | client
     str host = "127.0.0.1"
     int port = 19090
-    str msg  = "ping from tcp_echo"
+    str nick = "smelt"
+    str msg  = "hello from smelt"
     bool verbose = true
 }
 
 int main() {
     if args.mode == "server" {
-        if args.verbose {
-            print("tcp_echo server listening on {args.port}")
-        }
-        return net.tcp_echo_server_once(args.port)
+        return chat.server.run(args.port, 64, args.verbose)
     }
 
     if args.mode == "client" {
-        if args.verbose {
-            print("tcp_echo client -> {args.host}:{args.port}")
-        }
-        return net.tcp_echo_client_once(args.host, args.port, args.msg)
+        return chat.client.run_headless(args.host, args.port, args.nick, args.msg, args.verbose)
     }
 
     print("invalid mode: {args.mode}")

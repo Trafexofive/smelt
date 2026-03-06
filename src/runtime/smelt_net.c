@@ -8,9 +8,42 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-static int smelt_net_open_conn(const char* host, int port) {
+int smelt_net_tcp_listen(int port, int backlog) {
+    int fd;
+    int yes = 1;
+    struct sockaddr_in addr;
+
+    fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return -1;
+    }
+
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_port = htons((unsigned short)port);
+
+    if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) != 0) {
+        close(fd);
+        return -1;
+    }
+    if (listen(fd, backlog > 0 ? backlog : 16) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+int smelt_net_tcp_accept(int server_fd) {
+    return accept(server_fd, 0, 0);
+}
+
+int smelt_net_tcp_connect(const char* host, int port) {
     int fd;
     struct sockaddr_in addr;
+    const char* use_host = host ? host : "127.0.0.1";
 
     fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
@@ -20,7 +53,7 @@ static int smelt_net_open_conn(const char* host, int port) {
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons((unsigned short)port);
-    if (inet_pton(AF_INET, host, &addr.sin_addr) != 1) {
+    if (inet_pton(AF_INET, use_host, &addr.sin_addr) != 1) {
         close(fd);
         return -1;
     }
@@ -32,57 +65,75 @@ static int smelt_net_open_conn(const char* host, int port) {
     return fd;
 }
 
+int smelt_net_tcp_read(int fd, char* buf, int max_bytes) {
+    if (!buf || max_bytes <= 0) {
+        return -1;
+    }
+    return (int)read(fd, buf, (size_t)max_bytes);
+}
+
+int smelt_net_tcp_write(int fd, const char* buf, int len) {
+    int sent = 0;
+    int n;
+
+    if (!buf || len < 0) {
+        return -1;
+    }
+
+    while (sent < len) {
+        n = (int)write(fd, buf + sent, (size_t)(len - sent));
+        if (n <= 0) {
+            return -1;
+        }
+        sent += n;
+    }
+    return sent;
+}
+
+int smelt_net_tcp_write_cstr(int fd, const char* s) {
+    if (!s) {
+        return -1;
+    }
+    return smelt_net_tcp_write(fd, s, (int)strlen(s));
+}
+
+void smelt_net_tcp_close(int fd) {
+    if (fd >= 0) {
+        close(fd);
+    }
+}
+
 int smelt_net_tcp_echo_server_once(int port) {
     int server_fd;
     int client_fd;
-    int yes = 1;
-    struct sockaddr_in addr;
     char buf[2048];
     int n;
 
-    server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    server_fd = smelt_net_tcp_listen(port, 8);
     if (server_fd < 0) {
         return 1;
     }
 
-    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    addr.sin_port = htons((unsigned short)port);
-
-    if (bind(server_fd, (struct sockaddr*)&addr, sizeof(addr)) != 0) {
-        close(server_fd);
-        return 1;
-    }
-    if (listen(server_fd, 8) != 0) {
-        close(server_fd);
-        return 1;
-    }
-
-    client_fd = accept(server_fd, 0, 0);
+    client_fd = smelt_net_tcp_accept(server_fd);
     if (client_fd < 0) {
-        close(server_fd);
+        smelt_net_tcp_close(server_fd);
         return 1;
     }
 
-    n = (int)read(client_fd, buf, sizeof(buf));
+    n = smelt_net_tcp_read(client_fd, buf, (int)sizeof(buf));
     if (n < 0) {
-        close(client_fd);
-        close(server_fd);
+        smelt_net_tcp_close(client_fd);
+        smelt_net_tcp_close(server_fd);
         return 1;
     }
-    if (n > 0) {
-        if (write(client_fd, buf, (size_t)n) != n) {
-            close(client_fd);
-            close(server_fd);
-            return 1;
-        }
+    if (n > 0 && smelt_net_tcp_write(client_fd, buf, n) != n) {
+        smelt_net_tcp_close(client_fd);
+        smelt_net_tcp_close(server_fd);
+        return 1;
     }
 
-    close(client_fd);
-    close(server_fd);
+    smelt_net_tcp_close(client_fd);
+    smelt_net_tcp_close(server_fd);
     return 0;
 }
 
@@ -90,27 +141,27 @@ int smelt_net_tcp_echo_client_once(const char* host, int port, const char* msg) 
     int fd;
     int n;
     char resp[4096];
-    const char* use_host = host ? host : "127.0.0.1";
     const char* use_msg = msg ? msg : "ping from tcp_echo";
+    int msg_len = (int)strlen(use_msg);
 
-    fd = smelt_net_open_conn(use_host, port);
+    fd = smelt_net_tcp_connect(host, port);
     if (fd < 0) {
         return 1;
     }
 
-    if (write(fd, use_msg, strlen(use_msg)) < 0) {
-        close(fd);
+    if (smelt_net_tcp_write(fd, use_msg, msg_len) != msg_len) {
+        smelt_net_tcp_close(fd);
         return 1;
     }
 
-    n = (int)read(fd, resp, sizeof(resp) - 1);
+    n = smelt_net_tcp_read(fd, resp, (int)sizeof(resp) - 1);
     if (n < 0) {
-        close(fd);
+        smelt_net_tcp_close(fd);
         return 1;
     }
     resp[n] = '\0';
 
     printf("%s", resp);
-    close(fd);
+    smelt_net_tcp_close(fd);
     return 0;
 }

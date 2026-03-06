@@ -9,6 +9,6 @@ ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 "$SMELT_BIN" build "$ROOT_DIR/src/main.smt" -b "$ROOT_DIR/build" -o "$ROOT_DIR/build/tcp_echo"
 "$SMELT_BIN" run "$ROOT_DIR/src/main.smt" -b "$ROOT_DIR/build" -o "$ROOT_DIR/build/tcp_echo"
 
-make -C "$ROOT_DIR" native-smoke PORT=19090 MSG="echo-ready"
+make -C "$ROOT_DIR" native-smoke PORT=0 MSG="chat-ready"
 
 echo "tcp_echo smoke passed"

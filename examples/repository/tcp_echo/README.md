@@ -1,7 +1,11 @@
 # tcp_echo
 
-A real runnable one-shot TCP echo server and ncurses-capable client demo.
-The Smelt entrypoint uses `std/net`; native binaries also share the same runtime `smelt_net` implementation.
+Single-channel TCP IRC-style chat example.
+
+- Server is long-running by default.
+- Multiple clients can connect and broadcast messages in one shared room.
+- Smelt side defines mode/business routing under `src/chat/*`.
+- Native smoke validates real runtime behavior with two clients exchanging through server.
 
 ## Quick Commands
 
@@ -9,16 +13,9 @@ The Smelt entrypoint uses `std/net`; native binaries also share the same runtime
 make check
 make build
 make run
-make native            # build tcp server + tui client
-make native-smoke      # run server + headless client and assert echo roundtrip
+make native            # build chat server + tui/headless client
+make native-smoke      # verifies bob -> alice broadcast through server
 make smoke             # full smelt + native smoke
-```
-
-Smelt entrypoint modes:
-
-```sh
-smelt run src/main.smt -- --mode server --port 19090
-smelt run src/main.smt -- --mode client --host 127.0.0.1 --port 19090 --msg "hello"
 ```
 
 ## Manual Demo
@@ -30,5 +27,10 @@ make run-server PORT=19090
 
 Terminal 2:
 ```sh
-make run-client PORT=19090 MSG="hello from client"
+make run-client PORT=19090 MSG="hello room"
+```
+
+Terminal 3 (another client):
+```sh
+./build/tui_client --host 127.0.0.1 --port 19090 --nick second
 ```
