@@ -327,18 +327,18 @@ static int scaffold_project(const std::string& name, const std::string& type,
         return 1;
     }
 
-    std::string conf_path = name + "/.smeltconf";
+    std::string conf_path = name + "/.smelt.yml";
     std::string conf;
-    conf += "name     = ";
+    conf += "name: ";
     conf += name;
-    conf += "\nversion  = 0.1.0\nentry    = ";
+    conf += "\nversion: 0.1.0\nentry: ";
     conf += entry;
-    conf += "\nbuild    = build/\ncc       = gcc\ncflags   = -O2 -Wall -Wextra\nthreads  = true\n";
-    conf += "gc       = boehm\nstd      = true\n";
-    conf += "cache    = true\n";
-    conf += "profile  = dev\n";
-    conf += "runtime_http = true\n";
-    conf += "runtime_thread = true\n";
+    conf += "\nbuild: build/\ncc: gcc\ncflags: -O2 -Wall -Wextra\nthreads: true\n";
+    conf += "gc: boehm\nstd: true\n";
+    conf += "cache: true\n";
+    conf += "profile: dev\n";
+    conf += "runtime_http: true\n";
+    conf += "runtime_thread: true\n";
 
     if (!write_file(conf_path, conf)) {
         std::cerr << "error: failed to write " << conf_path << "\n";

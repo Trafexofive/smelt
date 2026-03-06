@@ -13,6 +13,12 @@ make native-smoke      # run server + headless client and assert echo roundtrip
 make smoke             # full smelt + native smoke
 ```
 
+Smelt entrypoint also exposes:
+
+```sh
+smelt run src/main.smt -- --run_native --port 19090
+```
+
 ## Manual Demo
 
 Terminal 1:

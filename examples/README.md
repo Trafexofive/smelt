@@ -3,7 +3,7 @@
 Examples are organized as folder-based mini projects.
 
 - `micro/`: very small single-purpose examples.
-- `repository/`: repository-style examples with project layout (`src/`, `tests/`, `examples/`, `.smeltconf`).
+- `repository/`: repository-style examples with project layout (`src/`, `tests/`, `examples/`, `.smelt.yml`).
 - `escalation/`: progressive language-feature corpus for compiler validation.
 
 ## Micro

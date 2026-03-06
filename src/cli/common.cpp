@@ -177,9 +177,23 @@ int run_shell(const std::string& cmd, bool verbose) {
     return 0;
 }
 
-bool load_project_config(ProjectConfig& cfg) {
+static void set_cfg_key(ProjectConfig& cfg, const std::string& key, const std::string& val) {
+    if (key == "name") {
+        cfg.name = val;
+    } else if (key == "entry") {
+        cfg.entry = val;
+    } else if (key == "build") {
+        cfg.build_dir = val;
+    } else if (key == "cc") {
+        cfg.cc = val;
+    } else if (key == "cflags") {
+        cfg.cflags = val;
+    }
+}
+
+static bool load_project_config_legacy(ProjectConfig& cfg, const std::string& path) {
     std::string conf;
-    if (!read_file(".smeltconf", conf)) {
+    if (!read_file(path, conf)) {
         return false;
     }
 
@@ -199,21 +213,52 @@ bool load_project_config(ProjectConfig& cfg) {
 
         std::string key = trim(clean.substr(0, eq));
         std::string val = trim(clean.substr(eq + 1));
-
-        if (key == "name") {
-            cfg.name = val;
-        } else if (key == "entry") {
-            cfg.entry = val;
-        } else if (key == "build") {
-            cfg.build_dir = val;
-        } else if (key == "cc") {
-            cfg.cc = val;
-        } else if (key == "cflags") {
-            cfg.cflags = val;
-        }
+        set_cfg_key(cfg, key, val);
     }
 
     return true;
+}
+
+static bool load_project_config_yaml(ProjectConfig& cfg, const std::string& path) {
+    std::string conf;
+    if (!read_file(path, conf)) {
+        return false;
+    }
+
+    std::istringstream in(conf);
+    std::string line;
+
+    while (std::getline(in, line)) {
+        std::string clean = trim(strip_comments(line));
+        if (clean.empty()) {
+            continue;
+        }
+
+        std::string::size_type colon = clean.find(':');
+        if (colon == std::string::npos) {
+            continue;
+        }
+
+        std::string key = trim(clean.substr(0, colon));
+        std::string val = trim(clean.substr(colon + 1));
+
+        if (val.size() >= 2 &&
+            ((val[0] == '"' && val[val.size() - 1] == '"') ||
+             (val[0] == '\'' && val[val.size() - 1] == '\''))) {
+            val = val.substr(1, val.size() - 2);
+        }
+
+        set_cfg_key(cfg, key, val);
+    }
+
+    return true;
+}
+
+bool load_project_config(ProjectConfig& cfg) {
+    if (load_project_config_yaml(cfg, ".smelt.yml")) {
+        return true;
+    }
+    return load_project_config_legacy(cfg, ".smeltconf");
 }
 
 unsigned long long fnv1a_64(const std::string& s) {

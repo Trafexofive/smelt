@@ -20,7 +20,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT INT TERM
 # new bare scaffold
 "$SMELT_BIN" new "$TMP_ROOT/demo_bare" --type bare
 [ -f "$TMP_ROOT/demo_bare/main.smt" ]
-[ -f "$TMP_ROOT/demo_bare/.smeltconf" ]
+[ -f "$TMP_ROOT/demo_bare/.smelt.yml" ]
 
 "$SMELT_BIN" new "$TMP_ROOT/demo_http" --template http-app
 [ -f "$TMP_ROOT/demo_http/src/main.smt" ]

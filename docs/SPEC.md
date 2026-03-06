@@ -840,7 +840,7 @@ myproject/
 ├── tests/
 ├── examples/
 ├── build/            -- generated C + binary (git-ignored)
-├── .smeltconf
+├── .smelt.yml
 └── README.md
 ```
 
@@ -854,17 +854,17 @@ int main() {
 }
 ```
 
-`.smeltconf`:
+`.smelt.yml`:
 ```
-name     = myproject
-version  = 0.1.0
-entry    = src/main.smt
-build    = build/
-cc       = gcc
-cflags   = -O2 -Wall -Wextra
-threads  = true     // link pthreads
-gc       = boehm    // boehm | none
-std      = true     // include smelt stdlib
+name: myproject
+version: 0.1.0
+entry: src/main.smt
+build: build/
+cc: gcc
+cflags: -O2 -Wall -Wextra
+threads: true        # link pthreads
+gc: boehm            # boehm | none
+std: true            # include smelt stdlib
 ```
 
 ---

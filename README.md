@@ -44,7 +44,7 @@ Compiler caching:
 CLI status:
 
 - Implemented: `new`, `build`, `run`, `check`, `emit`, `clean`
-- Config defaults are read from `.smeltconf` when present (`name`, `entry`, `build`, `cc`, `cflags`)
+- Config defaults are read from `.smelt.yml` (`name`, `entry`, `build`, `cc`, `cflags`)
 - `make dogfood` exercises real scaffold/build/run/clean flows in temp projects
 - `smelt new` templates: `default`, `http-app`, `cli-tool`
 

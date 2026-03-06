@@ -1,0 +1,13 @@
+name: http_quickstart
+version: 0.1.0
+entry: src/main.smt
+build: build/
+cc: gcc
+cflags: -O2 -Wall -Wextra
+threads: true
+gc: boehm
+std: true
+cache: true
+profile: dev
+runtime_http: true
+runtime_thread: true
