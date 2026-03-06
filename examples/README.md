@@ -15,6 +15,7 @@ Examples are organized as folder-based mini projects.
 
 - `repository/tcp_echo/` repository-grade TCP service skeleton.
 - `repository/http_quickstart/` HTTP starter with args and module split.
+- `repository/http_quickstart/` real one-shot HTTP server + ncurses-capable client (native path).
 - `repository/cli_toolkit/` CLI starter with wildcard imports and shell integration.
 - `repository/tui_ncurses_demo/` TUI starter with ncurses wrapper foundation.
 

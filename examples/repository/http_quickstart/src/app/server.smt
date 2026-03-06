@@ -1,8 +1,8 @@
 module app.server
 
-str banner(str host, int port, bool verbose) {
+str status_line(str host, int port, bool verbose) {
     if verbose {
-        return "http_quickstart verbose"
+        return "native server ready at {host}:{port}"
     }
-    return "http_quickstart"
+    return "server ready"
 }

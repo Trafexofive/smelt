@@ -388,7 +388,7 @@ static int scaffold_project(const std::string& name, const std::string& type,
         ensure_dir(wdir);
         ensure_dir(edir);
         write_file(wdir + "/ncurses.h",
-                   "#ifndef PROJECT_NCURSES_H\n#define PROJECT_NCURSES_H\n#include <ncurses.h>\n#endif\n");
+                   "#ifndef PROJECT_NCURSES_H\n#define PROJECT_NCURSES_H\n#include <curses.h>\n#endif\n");
         write_file(edir + "/ncurses.smt",
                    "module extern.ncurses\nextern \"ncurses.h\" {\n    int initscr()\n    int endwin()\n}\n");
     }

@@ -1,0 +1,6 @@
+#ifndef HTTP_QUICKSTART_NCURSES_WRAPPER_H
+#define HTTP_QUICKSTART_NCURSES_WRAPPER_H
+
+#include <curses.h>
+
+#endif

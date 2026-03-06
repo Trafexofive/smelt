@@ -62,6 +62,7 @@ make test-escalation      # escalation syntax corpus
 make test-examples        # repository examples end-to-end
 make examples-list        # list repository examples
 make example/tcp_echo     # run one repository example
+make example/http_quickstart
 make dogfood              # scaffold/build/run workflow
 ```
 
@@ -80,6 +81,16 @@ make emit
 make build
 make run
 make smoke
+```
+
+`http_quickstart` also supports native runtime demo:
+
+```sh
+cd examples/repository/http_quickstart
+make native
+make native-smoke
+make run-server PORT=18081
+make run-client PORT=18081
 ```
 
 ## Runtime C APIs (Current)
