@@ -13,7 +13,7 @@ Examples are organized as folder-based mini projects.
 
 ## Repository
 
-- `repository/tcp_echo/` repository-grade TCP service skeleton.
+- `repository/tcp_echo/` real one-shot TCP echo server + ncurses-capable client (native path).
 - `repository/http_quickstart/` HTTP starter with args and module split.
 - `repository/http_quickstart/` real one-shot HTTP server + ncurses-capable client (native path).
 - `repository/cli_toolkit/` CLI starter with wildcard imports and shell integration.

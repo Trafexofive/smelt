@@ -93,6 +93,16 @@ make run-server PORT=18081
 make run-client PORT=18081
 ```
 
+`tcp_echo` native runtime demo:
+
+```sh
+cd examples/repository/tcp_echo
+make native
+make native-smoke
+make run-server PORT=19090
+make run-client PORT=19090 MSG="hello"
+```
+
 ## Runtime C APIs (Current)
 
 - Threads/mutex/threadgroup: `src/runtime/smelt_thread.{h,c}`

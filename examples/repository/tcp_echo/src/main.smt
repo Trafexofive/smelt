@@ -1,14 +1,13 @@
 module main
 
 args {
-    str  host    = "127.0.0.1"
-    int  port    = 9000
-    bool verbose = false
+    int port = 19090
+    bool verbose = true
 }
 
 int main() {
     if args.verbose {
-        print("starting tcp_echo on {args.host}:{args.port}")
+        print("tcp_echo native server can run on port {args.port}")
     }
     return 0
 }

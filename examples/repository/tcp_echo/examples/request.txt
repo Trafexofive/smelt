@@ -1,1 +1,1 @@
-ping
+hello from client

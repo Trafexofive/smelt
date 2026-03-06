@@ -1,9 +1,26 @@
 # tcp_echo
 
-Repository-style Smelt example project.
+A real runnable one-shot TCP echo server and ncurses-capable client demo.
 
-Layout:
-- `src/` main module
-- `tests/` example-level tests
-- `examples/` extra sample inputs
-- `.smeltconf` build configuration
+## Quick Commands
+
+```sh
+make check
+make build
+make run
+make native            # build tcp server + tui client
+make native-smoke      # run server + headless client and assert echo roundtrip
+make smoke             # full smelt + native smoke
+```
+
+## Manual Demo
+
+Terminal 1:
+```sh
+make run-server PORT=19090
+```
+
+Terminal 2:
+```sh
+make run-client PORT=19090 MSG="hello from client"
+```
