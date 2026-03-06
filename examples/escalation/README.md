@@ -11,5 +11,5 @@ This corpus is intentionally ordered by language complexity.
 - `level_06_threads_channels`: thread/mutex/channel API surface.
 - `level_07_nullable_pointers`: nullable and raw pointer interop.
 
-Not every level is expected to pass today. The test pipeline tracks expected status
-and supports `xfail` until the feature lands.
+All levels are expected to pass in the current parser surface and are validated by
+`tests/pipeline/suites/escalation.tsv`.

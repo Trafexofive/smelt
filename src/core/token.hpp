@@ -23,6 +23,7 @@ enum TokenType {
     TOK_DOT,
     TOK_COLON,
     TOK_SEMICOLON,
+    TOK_QUESTION,
 
     TOK_PLUS,
     TOK_MINUS,

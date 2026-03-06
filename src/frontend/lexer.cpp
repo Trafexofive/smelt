@@ -185,6 +185,7 @@ std::vector<Token> Lexer::tokenize() {
             case '.': single = TOK_DOT; break;
             case ':': single = TOK_COLON; break;
             case ';': single = TOK_SEMICOLON; break;
+            case '?': single = TOK_QUESTION; break;
             case '+': single = TOK_PLUS; break;
             case '-': single = TOK_MINUS; break;
             case '*': single = TOK_STAR; break;

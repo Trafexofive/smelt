@@ -5,5 +5,5 @@ l02_instances	check	pass	examples/escalation/level_02_instances/main.smt	level 2
 l03_generics	check	pass	examples/escalation/level_03_generics/main.smt	level 3
 l04_modules	check	pass	examples/escalation/level_04_modules/main.smt	level 4
 l05_comptime	check	pass	examples/escalation/level_05_comptime/main.smt	level 5
-l06_threads	check	xfail	examples/escalation/level_06_threads_channels/main.smt	level 6 future feature
-l07_nullable	check	xfail	examples/escalation/level_07_nullable_pointers/main.smt	level 7 future feature
+l06_threads	check	pass	examples/escalation/level_06_threads_channels/main.smt	level 6
+l07_nullable	check	pass	examples/escalation/level_07_nullable_pointers/main.smt	level 7

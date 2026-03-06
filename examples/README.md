@@ -18,4 +18,4 @@ Examples are organized as folder-based mini projects.
 ## Escalation
 
 - `escalation/level_00_*` through `level_07_*` increase feature complexity.
-- Higher levels intentionally include not-yet-implemented constructs and are tracked with `xfail` in the pipeline.
+- All escalation levels are currently validated as passing in the pipeline.

@@ -8,5 +8,5 @@ escalation_l02_check	check	pass	examples/escalation/level_02_instances/main.smt	
 escalation_l03_check	check	pass	examples/escalation/level_03_generics/main.smt	generic syntax scaffold
 escalation_l04_check	check	pass	examples/escalation/level_04_modules/main.smt	module/import surface
 escalation_l05_check	check	pass	examples/escalation/level_05_comptime/main.smt	comptime block surface
-escalation_l06_check	check	xfail	examples/escalation/level_06_threads_channels/main.smt	thread/channel plus nullable `int?` still incomplete
-escalation_l07_check	check	xfail	examples/escalation/level_07_nullable_pointers/main.smt	nullable and pointer sugar still incomplete
+escalation_l06_check	check	pass	examples/escalation/level_06_threads_channels/main.smt	thread/channel/lambda syntax
+escalation_l07_check	check	pass	examples/escalation/level_07_nullable_pointers/main.smt	nullable and pointer syntax
