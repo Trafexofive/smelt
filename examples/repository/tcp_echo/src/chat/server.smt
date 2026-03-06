@@ -2,18 +2,9 @@ module chat.server
 
 import net
 
-int run(int port, int backlog = 64, bool verbose = true) {
-    server_fd = net.tcp_listen(port, backlog)
-    if server_fd < 0 {
-        print("tcp chat listen failed on {port}")
-        return 1
-    }
-
+int run(int port, int max_clients = 0, bool verbose = true) {
     if verbose {
-        print("tcp chat server ready on {port}")
-        print("runtime shim handles long-lived multi-client channel")
+        print("tcp chat server binding on {port}")
     }
-
-    net.tcp_close(server_fd)
-    return 0
+    return net.chat_server_run(port, max_clients)
 }
