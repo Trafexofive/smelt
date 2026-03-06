@@ -18,7 +18,7 @@ SRC := \
 
 OBJ := $(SRC:src/%.cpp=$(BUILD_DIR)/%.o)
 
-.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli dogfood run install uninstall
+.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli test-runtime test-cache-module dogfood run install uninstall
 
 all: CXXFLAGS += -O2 -DNDEBUG
 all: $(TARGET)
@@ -37,7 +37,7 @@ $(BUILD_DIR)/%.o: src/%.cpp
 clean:
 	rm -rf $(BUILD_DIR)
 
-test: test-smoke test-pipeline test-cli dogfood
+test: test-smoke test-pipeline test-cli test-runtime test-cache-module dogfood
 
 test-smoke: $(TARGET)
 	./tests/smoke_test.sh
@@ -50,6 +50,27 @@ test-escalation: $(TARGET)
 
 test-cli: $(TARGET)
 	./tests/cli_test.sh
+
+test-runtime:
+	@mkdir -p build/tests
+	gcc -std=c99 -Wall -Wextra -I./src \
+		tests/runtime_thread_channel_test.c \
+		src/runtime/smelt_thread.c \
+		src/runtime/smelt_channel.c \
+		-o build/tests/runtime_thread_channel_test \
+		-pthread
+	./build/tests/runtime_thread_channel_test
+	gcc -std=c99 -Wall -Wextra -I./src \
+		tests/runtime_util_test.c \
+		src/runtime/smelt_str.c \
+		src/runtime/smelt_math.c \
+		src/runtime/smelt_http.c \
+		-o build/tests/runtime_util_test \
+		-pthread
+	./build/tests/runtime_util_test
+
+test-cache-module: $(TARGET)
+	./tests/cache_module_test.sh
 
 dogfood: $(TARGET)
 	./tests/dogfood_test.sh

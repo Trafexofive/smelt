@@ -7,6 +7,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT INT TERM
 
 # new + check/build/run/clean in generated app
 "$SMELT_BIN" new "$TMP_ROOT/demo_app" --type app
+[ -f "$TMP_ROOT/demo_app/Makefile" ]
 "$SMELT_BIN" check "$TMP_ROOT/demo_app/src/main.smt"
 "$SMELT_BIN" build "$TMP_ROOT/demo_app/src/main.smt" -b "$TMP_ROOT/demo_app/build" -o "$TMP_ROOT/demo_app/build/demo"
 "$SMELT_BIN" run "$TMP_ROOT/demo_app/src/main.smt" -b "$TMP_ROOT/demo_app/build" -o "$TMP_ROOT/demo_app/build/demo" -- --ping

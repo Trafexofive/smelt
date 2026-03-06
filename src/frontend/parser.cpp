@@ -31,6 +31,9 @@ bool Parser::parse_top_level() {
     if (match(TOK_KW_INSTANCE)) {
         return parse_instance_decl();
     }
+    if (match(TOK_KW_EXTERN)) {
+        return parse_extern_block();
+    }
     if (match(TOK_KW_COMPTIME)) {
         return parse_comptime_decl();
     }
@@ -125,6 +128,37 @@ bool Parser::parse_module_decl() {
         }
     }
     return true;
+}
+
+bool Parser::parse_extern_block() {
+    if (!consume(TOK_STRING, "expected header string after extern")) {
+        return false;
+    }
+    if (!consume(TOK_LBRACE, "expected '{' after extern header")) {
+        return false;
+    }
+
+    while (!check(TOK_RBRACE) && !at_end()) {
+        if (!parse_type()) {
+            return false;
+        }
+        if (!consume(TOK_IDENT, "expected extern symbol name")) {
+            return false;
+        }
+        if (!consume(TOK_LPAREN, "expected '(' after extern symbol name")) {
+            return false;
+        }
+        if (!check(TOK_RPAREN)) {
+            if (!parse_param_list()) {
+                return false;
+            }
+        }
+        if (!consume(TOK_RPAREN, "expected ')' in extern signature")) {
+            return false;
+        }
+    }
+
+    return consume(TOK_RBRACE, "expected '}' after extern block");
 }
 
 bool Parser::parse_instance_decl() {

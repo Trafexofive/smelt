@@ -21,6 +21,7 @@ private:
 
     bool parse_import_decl();
     bool parse_module_decl();
+    bool parse_extern_block();
     bool parse_instance_decl();
     bool parse_member_decl();
     bool parse_comptime_decl();

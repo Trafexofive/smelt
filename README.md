@@ -20,6 +20,8 @@ make
 make test
 make test-escalation
 make dogfood
+make test-runtime
+make test-cache-module
 ```
 
 Configurable pipeline knobs:
@@ -29,11 +31,29 @@ Configurable pipeline knobs:
 - `SMELT_STRICT_XPASS=1` fail when an `xfail` case unexpectedly passes
 - `SMELT_VERBOSE=1` print command-level case execution
 
+Compiler caching:
+
+- `.smeltcache/check/*.ok` caches successful `smelt check` inputs
+- `.smeltcache/emit/*.c` caches generated C for `emit/build/run`
+- disable per-invocation with `--no-cache`
+
 CLI status:
 
 - Implemented: `new`, `build`, `run`, `check`, `emit`, `clean`
 - Config defaults are read from `.smeltconf` when present (`name`, `entry`, `build`, `cc`, `cflags`)
 - `make dogfood` exercises real scaffold/build/run/clean flows in temp projects
+
+Runtime status:
+
+- pthread-backed `thread`, `threadgroup`, `mutex` implemented in `src/runtime/smelt_thread.c`
+- bounded FIFO `channel` implemented in `src/runtime/smelt_channel.c`
+- utility/runtime helpers available for `str`, `math`, and `http` in `src/runtime/`
+- `make test-runtime` compiles and runs concurrent runtime stress tests
+
+Module/import status:
+
+- `import` resolution follows source-relative, `src/`, then `std/`
+- `check/emit/build/run` now parse transitive imported modules before continuing
 
 ## Layout
 
