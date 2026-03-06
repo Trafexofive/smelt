@@ -16,6 +16,7 @@ int smelt_http_write_text(int client_fd, int status_code, const char* status_tex
 
 /* Read up to max_bytes from client. Returns bytes read or -1. */
 int smelt_http_read_request(int client_fd, char* buf, int max_bytes);
+int smelt_http_read_request_line(int client_fd, char* method, int method_cap, char* path, int path_cap);
 
 /* Close a socket fd. */
 void smelt_http_close(int fd);

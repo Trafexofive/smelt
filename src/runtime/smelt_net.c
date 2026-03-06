@@ -4,6 +4,7 @@
 #include <netinet/in.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -95,6 +96,56 @@ int smelt_net_tcp_write_cstr(int fd, const char* s) {
         return -1;
     }
     return smelt_net_tcp_write(fd, s, (int)strlen(s));
+}
+
+int smelt_net_tcp_write_line(int fd, const char* s) {
+    if (smelt_net_tcp_write_cstr(fd, s ? s : "") < 0) {
+        return -1;
+    }
+    return smelt_net_tcp_write(fd, "\n", 1);
+}
+
+int smelt_net_tcp_read_line(int fd, char* buf, int max_bytes) {
+    int len = 0;
+    int n = -1;
+    char c;
+
+    if (!buf || max_bytes <= 1) {
+        return -1;
+    }
+
+    while (len < max_bytes - 1) {
+        n = smelt_net_tcp_read(fd, &c, 1);
+        if (n <= 0) {
+            break;
+        }
+        if (c == '\n') {
+            break;
+        }
+        if (c != '\r') {
+            buf[len++] = c;
+        }
+    }
+    buf[len] = '\0';
+    if (len == 0 && n <= 0) {
+        return n;
+    }
+    return len;
+}
+
+int smelt_net_tcp_wait_readable(int fd, int timeout_ms) {
+    fd_set rfds;
+    struct timeval tv;
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    FD_ZERO(&rfds);
+    FD_SET(fd, &rfds);
+    tv.tv_sec = timeout_ms / 1000;
+    tv.tv_usec = (timeout_ms % 1000) * 1000;
+    return select(fd + 1, &rfds, 0, 0, &tv);
 }
 
 void smelt_net_tcp_close(int fd) {

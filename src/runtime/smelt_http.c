@@ -72,6 +72,60 @@ int smelt_http_read_request(int client_fd, char* buf, int max_bytes) {
     return (int)read(client_fd, buf, (size_t)max_bytes);
 }
 
+int smelt_http_read_request_line(int client_fd, char* method, int method_cap, char* path, int path_cap) {
+    char buf[2048];
+    int n;
+    char* eol;
+    char* sp1;
+    char* sp2;
+    int mlen;
+    int plen;
+
+    if (!method || method_cap <= 1 || !path || path_cap <= 1) {
+        return -1;
+    }
+
+    n = smelt_http_read_request(client_fd, buf, (int)sizeof(buf) - 1);
+    if (n <= 0) {
+        return -1;
+    }
+    buf[n] = '\0';
+
+    eol = strstr(buf, "\r\n");
+    if (!eol) {
+        eol = strchr(buf, '\n');
+    }
+    if (eol) {
+        *eol = '\0';
+    }
+
+    sp1 = strchr(buf, ' ');
+    if (!sp1) {
+        return -1;
+    }
+    *sp1 = '\0';
+    sp2 = strchr(sp1 + 1, ' ');
+    if (!sp2) {
+        return -1;
+    }
+    *sp2 = '\0';
+
+    mlen = (int)strlen(buf);
+    plen = (int)strlen(sp1 + 1);
+    if (mlen >= method_cap) {
+        mlen = method_cap - 1;
+    }
+    if (plen >= path_cap) {
+        plen = path_cap - 1;
+    }
+
+    memcpy(method, buf, (size_t)mlen);
+    method[mlen] = '\0';
+    memcpy(path, sp1 + 1, (size_t)plen);
+    path[plen] = '\0';
+    return 0;
+}
+
 void smelt_http_close(int fd) {
     if (fd >= 0) {
         close(fd);

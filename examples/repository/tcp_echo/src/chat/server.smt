@@ -35,8 +35,8 @@ int run(int port, int max_clients = 0, bool verbose = true) {
             continue
         }
 
-        net.tcp_write_str(client_fd, protocol.server_banner())
-        net.tcp_write_str(client_fd, route_line("guest", "server-ready"))
+        net.tcp_write_line(client_fd, protocol.server_banner())
+        net.tcp_write_line(client_fd, route_line("guest", "server-ready"))
         net.tcp_close(client_fd)
         accepted++
     }

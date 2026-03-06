@@ -28,6 +28,9 @@ int main(void) {
     struct echo_server_args args;
     pthread_t th;
     int started;
+    int cfd;
+    char line[128];
+    int n;
 
     if (!smelt_str_contains_cstr(&s, "Tools")) {
         fprintf(stderr, "contains failed\n");
@@ -79,10 +82,29 @@ int main(void) {
         return 1;
     }
     sleep(1);
-    if (smelt_net_tcp_echo_client_once("127.0.0.1", args.port, "runtime-echo") != 0) {
-        fprintf(stderr, "echo client failed\n");
+    cfd = smelt_net_tcp_connect("127.0.0.1", args.port);
+    if (cfd < 0) {
+        fprintf(stderr, "tcp connect failed\n");
         return 1;
     }
+    if (smelt_net_tcp_write_line(cfd, "runtime-echo") < 0) {
+        fprintf(stderr, "tcp write_line failed\n");
+        return 1;
+    }
+    if (smelt_net_tcp_wait_readable(cfd, 2000) <= 0) {
+        fprintf(stderr, "tcp wait_readable failed\n");
+        return 1;
+    }
+    n = smelt_net_tcp_read_line(cfd, line, (int)sizeof(line));
+    if (n <= 0) {
+        fprintf(stderr, "tcp read_line failed\n");
+        return 1;
+    }
+    if (strcmp(line, "runtime-echo") != 0) {
+        fprintf(stderr, "tcp roundtrip mismatch\n");
+        return 1;
+    }
+    smelt_net_tcp_close(cfd);
     (void)pthread_join(th, 0);
     if (args.rc != 0) {
         fprintf(stderr, "echo server failed\n");

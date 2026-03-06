@@ -21,7 +21,7 @@ SRC := \
 
 OBJ := $(SRC:src/%.cpp=$(BUILD_DIR)/%.o)
 
-.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli test-runtime test-cache-module test-examples examples-list dogfood run install uninstall
+.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli test-runtime test-cache-module test-examples benchmark-examples examples-list dogfood run install uninstall
 
 all: CXXFLAGS += -O2 -DNDEBUG
 all: $(TARGET)
@@ -79,6 +79,9 @@ test-cache-module: $(TARGET)
 
 test-examples: $(TARGET)
 	./tests/examples_repository_test.sh
+
+benchmark-examples: $(TARGET)
+	./tests/examples_benchmark.sh
 
 examples-list:
 	@ls -1 examples/repository

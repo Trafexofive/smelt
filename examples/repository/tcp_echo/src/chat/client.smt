@@ -10,16 +10,16 @@ int run_headless(str host, int port, str nick, str msg, int timeout = 2, bool ve
         return 1
     }
 
-    net.tcp_write_str(fd, protocol.nick_line(nick))
+    net.tcp_write_line(fd, protocol.nick_line(nick))
     if msg != "" {
-        net.tcp_write_str(fd, protocol.say_line(msg))
+        net.tcp_write_line(fd, protocol.say_line(msg))
     }
 
     if verbose {
         print("sent chat payload as {nick}")
     }
 
-    net.tcp_write_str(fd, protocol.quit_line())
+    net.tcp_write_line(fd, protocol.quit_line())
     net.tcp_close(fd)
 
     if timeout > 0 {

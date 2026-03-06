@@ -3,9 +3,12 @@ set -eu
 
 SMELT_BIN="${SMELT_BIN:-$(pwd)/build/smelt}"
 DEFAULT_ROOT="examples/repository"
+TOTAL=0
+PASSED=0
 
 run_repo() {
     repo_dir="$1"
+    start_ts="$(date +%s)"
     echo "[repo] $repo_dir"
 
     "$SMELT_BIN" check "$repo_dir/src/main.smt"
@@ -16,6 +19,12 @@ run_repo() {
     if [ -x "$repo_dir/tests/smoke.sh" ]; then
         SMELT_BIN="$SMELT_BIN" "$repo_dir/tests/smoke.sh"
     fi
+
+    end_ts="$(date +%s)"
+    elapsed="$((end_ts - start_ts))"
+    echo "[repo:ok] $repo_dir (${elapsed}s)"
+    TOTAL=$((TOTAL + 1))
+    PASSED=$((PASSED + 1))
 }
 
 resolve_repo_path() {
@@ -42,11 +51,10 @@ if [ "$#" -gt 0 ]; then
         run_repo "$repo_dir"
     done
 else
-    run_repo "$DEFAULT_ROOT/tcp_echo"
-    run_repo "$DEFAULT_ROOT/http_quickstart"
-    run_repo "$DEFAULT_ROOT/cli_toolkit"
-    run_repo "$DEFAULT_ROOT/tui_ncurses_demo"
-    run_repo "$DEFAULT_ROOT/stdlib_qol"
+    for repo_dir in "$DEFAULT_ROOT"/*; do
+        [ -d "$repo_dir" ] || continue
+        run_repo "$repo_dir"
+    done
 fi
 
-echo "repository example tests passed"
+echo "repository example tests passed: total=$TOTAL passed=$PASSED"
