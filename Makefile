@@ -7,6 +7,9 @@ TARGET := $(BUILD_DIR)/smelt
 
 SRC := \
 	src/main.cpp \
+	src/cli/common.cpp \
+	src/cli/pipeline.cpp \
+	src/cli/commands.cpp \
 	src/core/token.cpp \
 	src/core/ast.cpp \
 	src/frontend/lexer.cpp \
