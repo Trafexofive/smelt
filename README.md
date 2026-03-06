@@ -28,6 +28,11 @@ Configurable pipeline knobs:
 - `SMELT_STRICT_XPASS=1` fail when an `xfail` case unexpectedly passes
 - `SMELT_VERBOSE=1` print command-level case execution
 
+CLI status:
+
+- Implemented: `new`, `build`, `run`, `check`, `emit`, `clean`
+- Config defaults are read from `.smeltconf` when present (`name`, `entry`, `build`, `cc`, `cflags`)
+
 ## Layout
 
 - `src/` compiler source

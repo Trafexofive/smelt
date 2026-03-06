@@ -18,7 +18,7 @@ SRC := \
 
 OBJ := $(SRC:src/%.cpp=$(BUILD_DIR)/%.o)
 
-.PHONY: all debug clean test test-smoke test-pipeline test-escalation run install uninstall
+.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli run install uninstall
 
 all: CXXFLAGS += -O2 -DNDEBUG
 all: $(TARGET)
@@ -37,7 +37,7 @@ $(BUILD_DIR)/%.o: src/%.cpp
 clean:
 	rm -rf $(BUILD_DIR)
 
-test: test-smoke test-pipeline
+test: test-smoke test-pipeline test-cli
 
 test-smoke: $(TARGET)
 	./tests/smoke_test.sh
@@ -47,6 +47,9 @@ test-pipeline: $(TARGET)
 
 test-escalation: $(TARGET)
 	./tests/pipeline/run_suite.sh tests/pipeline/suites/escalation.tsv
+
+test-cli: $(TARGET)
+	./tests/cli_test.sh
 
 run: $(TARGET)
 	./$(TARGET) $(f)
