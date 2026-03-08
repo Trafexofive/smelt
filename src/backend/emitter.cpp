@@ -430,16 +430,32 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
 
         std::string method_key = lhs_type + "_" + safe_op;
         if (func_types_.count(method_key)) {
-            // Emit as overloaded operator call: Type_op(&lhs, rhs)
-            out_ << lhs_type << "_" << safe_op << "(&";
-            node.left->accept(*this);
-            out_ << ", ";
-            // Pass RHS by pointer if it's an instance
-            if (instance_types_.count(rhs_type)) {
-                out_ << "&";
+            // Check if operator returns an instance
+            std::string ret_type = func_types_[method_key];
+            bool returns_instance = instance_types_.count(ret_type) > 0;
+
+            if (returns_instance) {
+                // Use GCC statement expression: ({ Type __tmp; fn(&__tmp, &lhs, &rhs); __tmp; })
+                out_ << "({ " << ret_type << " __tmp; ";
+                out_ << lhs_type << "_" << safe_op << "(&__tmp, &";
+                node.left->accept(*this);
+                out_ << ", ";
+                if (instance_types_.count(rhs_type)) {
+                    out_ << "&";
+                }
+                node.right->accept(*this);
+                out_ << "); __tmp; })";
+            } else {
+                // Regular operator call
+                out_ << lhs_type << "_" << safe_op << "(&";
+                node.left->accept(*this);
+                out_ << ", ";
+                if (instance_types_.count(rhs_type)) {
+                    out_ << "&";
+                }
+                node.right->accept(*this);
+                out_ << ")";
             }
-            node.right->accept(*this);
-            out_ << ")";
             return;
         }
     }
@@ -550,19 +566,59 @@ void Emitter::visit_call_expr(CallExpr &node) {
                 out_ << "}";
                 return;
             }
-            // Regular instance method: Type_method(&obj, args...)
-            out_ << obj_type << "_" << m->property.lexeme << "(&";
-            m->object->accept(*this);
-            for (size_t i = 0; i < node.args.size(); ++i) {
-                out_ << ", ";
-                std::string arg_type = get_expr_type(node.args[i]);
-                // Pass instance types by pointer
-                if (instance_types_.count(arg_type)) {
-                    out_ << "&";
-                }
-                node.args[i]->accept(*this);
+
+            // Check if this method returns an instance
+            std::string method_key = obj_type + "_" + m->property.lexeme;
+            std::string ret_type = "";
+            bool returns_instance = false;
+
+            // Convert operator symbols to safe names for lookup
+            std::string safe_name = m->property.lexeme;
+            if (safe_name == "+") safe_name = "add";
+            else if (safe_name == "-") safe_name = "sub";
+            else if (safe_name == "*") safe_name = "mul";
+            else if (safe_name == "/") safe_name = "div";
+            else if (safe_name == "==") safe_name = "eq";
+            else if (safe_name == "!=") safe_name = "neq";
+            else if (safe_name == "<") safe_name = "lt";
+            else if (safe_name == ">") safe_name = "gt";
+            else if (safe_name == "<=") safe_name = "le";
+            else if (safe_name == ">=") safe_name = "ge";
+
+            std::string safe_method_key = obj_type + "_" + safe_name;
+            if (func_types_.count(safe_method_key)) {
+                ret_type = func_types_[safe_method_key];
+                returns_instance = instance_types_.count(ret_type) > 0;
             }
-            out_ << ")";
+
+            if (returns_instance) {
+                // Use GCC statement expression for out-parameter: ({ Type __tmp; fn(&__tmp, ...); __tmp; })
+                out_ << "({ " << ret_type << " __tmp; ";
+                out_ << obj_type << "_" << safe_name << "(&__tmp, &";
+                m->object->accept(*this);
+                for (size_t i = 0; i < node.args.size(); ++i) {
+                    out_ << ", ";
+                    std::string arg_type = get_expr_type(node.args[i]);
+                    if (instance_types_.count(arg_type)) {
+                        out_ << "&";
+                    }
+                    node.args[i]->accept(*this);
+                }
+                out_ << "); __tmp; })";
+            } else {
+                // Regular instance method: Type_method(&obj, args...)
+                out_ << obj_type << "_" << safe_name << "(&";
+                m->object->accept(*this);
+                for (size_t i = 0; i < node.args.size(); ++i) {
+                    out_ << ", ";
+                    std::string arg_type = get_expr_type(node.args[i]);
+                    if (instance_types_.count(arg_type)) {
+                        out_ << "&";
+                    }
+                    node.args[i]->accept(*this);
+                }
+                out_ << ")";
+            }
             return;
         }
     }
@@ -701,12 +757,11 @@ void Emitter::visit_return_stmt(ReturnStmt &node) {
 
     indent();
     if (returns_instance_ && node.value) {
-        // For instance returns, assign to out parameter
+        // For instance returns with out-parameter, assign to __out
+        // Use compound literal for proper struct assignment
         out_ << "*__out = ";
         node.value->accept(*this);
         out_ << ";\n";
-        indent();
-        out_ << "return;\n";
     } else if (node.value) {
         out_ << "return ";
         node.value->accept(*this);
@@ -939,14 +994,15 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
 
             std::string ret = to_c_type(fd->return_type);
 
-            // Check if return type is an instance type - need to use out parameter
+            // Check if return type is an instance type
             bool returns_instance = instance_types_.count(fd->return_type) > 0;
 
-            out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
-
-            // Add out parameter for instance returns
+            // Use out-parameter for instance returns (more reliable than struct return)
             if (returns_instance) {
-                out_ << node.name.lexeme + "* __out, ";
+                out_ << "void " << node.name.lexeme << "_" << safe_name << "(";
+                out_ << node.name.lexeme << "* __out, ";
+            } else {
+                out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
             }
 
             for (size_t j = 0; j < fd->params.size(); ++j) {
@@ -976,10 +1032,8 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
                 }
                 // Set flag for return statement handling
                 returns_instance_ = returns_instance;
-                current_return_type_ = fd->return_type;
                 fd->body->accept(*this);
                 returns_instance_ = false;
-                current_return_type_ = "";
             } else {
                 out_ << ";\n";
             }
