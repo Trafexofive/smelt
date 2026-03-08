@@ -241,3 +241,77 @@ char* smelt_str_join(const char** parts, int count, const char* sep) {
     }
     return ret;
 }
+
+// Additional string utilities for instance support
+
+int smelt_str_len_cstr(const char* s) {
+    if (!s) return 0;
+    return (int)strlen(s);
+}
+
+char smelt_str_char_at_cstr(const char* s, int idx) {
+    if (!s || idx < 0) return '\0';
+    size_t len = strlen(s);
+    if ((size_t)idx >= len) return '\0';
+    return s[idx];
+}
+
+smelt_str smelt_str_substr_cstr(const char* s, int start, int len) {
+    smelt_str result;
+    result.data = 0;
+    result.len = 0;
+    if (!s || start < 0 || len <= 0) return result;
+    size_t slen = strlen(s);
+    if ((size_t)start >= slen) return result;
+    if ((size_t)(start + len) > slen) len = (int)(slen - start);
+    result.data = (char*)smelt_gc_alloc(len + 1);
+    if (result.data) {
+        memcpy(result.data, s + start, len);
+        result.data[len] = '\0';
+        result.len = len;
+    }
+    return result;
+}
+
+int smelt_str_contains_cstr_raw(const char* haystack, const char* needle) {
+    if (!haystack || !needle) return 0;
+    return strstr(haystack, needle) != 0 ? 1 : 0;
+}
+
+char* smelt_str_upper_cstr(const char* s) {
+    if (!s) return smelt_str_concat_raw("", "");
+    size_t len = strlen(s);
+    char* ret = (char*)smelt_gc_alloc(len + 1);
+    if (ret) {
+        size_t i;
+        for (i = 0; i < len; i++) {
+            unsigned char c = (unsigned char)s[i];
+            if (c >= 'a' && c <= 'z') {
+                ret[i] = c - 'a' + 'A';
+            } else {
+                ret[i] = s[i];
+            }
+        }
+        ret[len] = '\0';
+    }
+    return ret;
+}
+
+char* smelt_str_lower_cstr(const char* s) {
+    if (!s) return smelt_str_concat_raw("", "");
+    size_t len = strlen(s);
+    char* ret = (char*)smelt_gc_alloc(len + 1);
+    if (ret) {
+        size_t i;
+        for (i = 0; i < len; i++) {
+            unsigned char c = (unsigned char)s[i];
+            if (c >= 'A' && c <= 'Z') {
+                ret[i] = c - 'A' + 'a';
+            } else {
+                ret[i] = s[i];
+            }
+        }
+        ret[len] = '\0';
+    }
+    return ret;
+}
