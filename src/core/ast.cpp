@@ -54,6 +54,10 @@ void ArrayLiteralExpr::accept(Visitor& v) {
     v.visit_array_literal_expr(*this);
 }
 
+void LambdaExpr::accept(Visitor& v) {
+    v.visit_lambda_expr(*this);
+}
+
 BlockStmt::~BlockStmt() {
     for (size_t i = 0; i < statements.size(); ++i) {
         delete statements[i];

@@ -44,6 +44,10 @@ enum TokenType {
     TOK_ARROW,
     TOK_FAT_ARROW,
 
+    // Range operators for for-in loops
+    TOK_DOTDOT,     // ..
+    TOK_DOTDOTEQ,   // ..=
+
     TOK_KW_IMPORT,
     TOK_KW_MODULE,
     TOK_KW_INSTANCE,
@@ -52,6 +56,7 @@ enum TokenType {
     TOK_KW_IF,
     TOK_KW_ELSE,
     TOK_KW_FOR,
+    TOK_KW_IN,
     TOK_KW_WHILE,
     TOK_KW_LOOP,
     TOK_KW_MATCH,

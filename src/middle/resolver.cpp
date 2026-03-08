@@ -45,6 +45,11 @@ void Resolver::visit_array_literal_expr(ArrayLiteralExpr& node) {
     }
 }
 
+void Resolver::visit_lambda_expr(LambdaExpr& node) {
+    // Visit lambda body (StatementNode)
+    if (node.body) node.body->accept(*this);
+}
+
 void Resolver::visit_block_stmt(BlockStmt& node) {
     for (size_t i = 0; i < node.statements.size(); ++i) {
         node.statements[i]->accept(*this);

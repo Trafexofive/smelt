@@ -553,6 +553,15 @@ void Emitter::visit_array_literal_expr(ArrayLiteralExpr &node) {
     out_ << "}";
 }
 
+void Emitter::visit_lambda_expr(LambdaExpr &node) {
+    // Lambda expressions - emit as inline function
+    // For MVP, emit a simple function pointer placeholder
+    // TODO: Full lambda support with closures
+    indent();
+    out_ << "/* lambda with " << node.params.size() << " params */ 0";
+    // Note: body is StatementNode*, would need special handling for full impl
+}
+
 void Emitter::visit_block_stmt(BlockStmt &node) {
     indent();
     out_ << "{\n";

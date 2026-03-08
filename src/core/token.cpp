@@ -42,6 +42,8 @@ const char* token_type_name(TokenType t) {
         case TOK_GE: return ">=";
         case TOK_ARROW: return "->";
         case TOK_FAT_ARROW: return "=>";
+        case TOK_DOTDOT: return "..";
+        case TOK_DOTDOTEQ: return "..=";
         case TOK_KW_IMPORT: return "import";
         case TOK_KW_MODULE: return "module";
         case TOK_KW_INSTANCE: return "instance";
@@ -50,6 +52,7 @@ const char* token_type_name(TokenType t) {
         case TOK_KW_IF: return "if";
         case TOK_KW_ELSE: return "else";
         case TOK_KW_FOR: return "for";
+        case TOK_KW_IN: return "in";
         case TOK_KW_WHILE: return "while";
         case TOK_KW_LOOP: return "loop";
         case TOK_KW_MATCH: return "match";

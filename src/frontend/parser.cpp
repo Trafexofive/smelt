@@ -555,16 +555,61 @@ StatementNode* Parser::parse_for_stmt() {
     Token iterator = advance();
 
     if (match(TOK_EQUAL)) {
+        // C-style for: for i = 0; i < 10; i++
         Expr* init = parse_expression();
         consume(TOK_SEMICOLON, "Expect ';'.");
         Expr* condition = parse_expression();
         consume(TOK_SEMICOLON, "Expect ';'.");
         Expr* increment = parse_expression();
-        
+
         BlockStmt* body = NULL;
         if (consume(TOK_LBRACE, "Expect '{'.")) {
             body = parse_block();
         }
+        return new ForStmt(iterator, init, condition, increment, body);
+    }
+
+    // For-in-range: for i in 1..10 or for i in 1..=10
+    if (match(TOK_KW_IN)) {
+        Expr* start = parse_expression();
+
+        bool inclusive = false;
+        if (match(TOK_DOTDOTEQ)) {
+            inclusive = true;
+        } else if (!match(TOK_DOTDOT)) {
+            error_here(peek(), "Expect '..' or '..=' after range start.");
+            return NULL;
+        }
+
+        Expr* end = parse_expression();
+
+        BlockStmt* body = NULL;
+        if (consume(TOK_LBRACE, "Expect '{'.")) {
+            body = parse_block();
+        }
+
+        // Create C-style for loop from range
+        // for i in 1..10 => for i = 1; i < 10; i++
+        // for i in 1..=10 => for i = 1; i <= 10; i++
+        std::string end_op = inclusive ? "<=" : "<";
+
+        // Create init expression: iterator = start
+        BinaryExpr* init = new BinaryExpr(new VariableExpr(iterator), Token(TOK_EQUAL, "=", 0, 0), start);
+
+        // Create condition expression: iterator < end or iterator <= end
+        BinaryExpr* condition = new BinaryExpr(
+            new VariableExpr(iterator),
+            Token(inclusive ? TOK_LE : TOK_LT, end_op.c_str(), 0, 0),
+            end
+        );
+
+        // Create increment expression: iterator++
+        BinaryExpr* increment = new BinaryExpr(
+            new VariableExpr(iterator),
+            Token(TOK_PLUS_PLUS, "++", 0, 0),
+            new LiteralExpr(Token(TOK_INT, "1", 0, 0))
+        );
+
         return new ForStmt(iterator, init, condition, increment, body);
     }
 
@@ -914,9 +959,43 @@ Expr* Parser::parse_primary() {
     if (match(TOK_IDENT)) return new VariableExpr(previous());
 
     if (match(TOK_LPAREN)) {
+        // Could be grouping expr or lambda
+        // Save position to backtrack if needed
+        int save_pos = pos_;
+
+        // Try to parse as lambda: look for -> after closing )
+        // Skip to find -> after the params
+        int paren_depth = 1;
+        bool found_arrow = false;
+        while (pos_ < (int)tokens_.size()) {
+            if (tokens_[pos_].type == TOK_LPAREN) paren_depth++;
+            else if (tokens_[pos_].type == TOK_RPAREN) {
+                paren_depth--;
+                if (paren_depth == 0) {
+                    // Found closing ), now look for ->
+                    pos_++;
+                    // Skip whitespace/comments (tokens are already filtered)
+                    if (pos_ < (int)tokens_.size() && tokens_[pos_].type == TOK_ARROW) {
+                        found_arrow = true;
+                    }
+                    break;
+                }
+            }
+            pos_++;
+        }
+
+        if (found_arrow) {
+            // It's a lambda
+            pos_ = save_pos;  // Restore position
+            Expr* lambda = parse_lambda();
+            if (lambda) return lambda;
+        }
+
+        // Not a lambda, parse as grouping expr
+        pos_ = save_pos;
         Expr* expr = parse_expression();
         consume(TOK_RPAREN, "Expect ')' after expression.");
-        return expr; // Grouping expr? AST doesn't have it, just return inner
+        return expr; // Grouping expr - AST doesn't have it, just return inner
     }
 
     // Array literal: [1, 2, 3]
@@ -1023,7 +1102,74 @@ bool Parser::is_ident_lexeme(const Token& t, const char* s) const {
 // Unused stub impls to satisfy linker if HPP declared them
 // looks_like_generic_args, parse_lambda, parse_match_pattern
 bool Parser::looks_like_generic_args() const { return false; }
-Expr* Parser::parse_lambda() { return NULL; }
+
+Expr* Parser::parse_lambda() {
+    // Lambda: (params) -> body
+    // Note: Opening '(' has already been consumed by caller
+
+    std::vector<FuncParam> params;
+    if (!check(TOK_RPAREN)) {
+        // Parse parameters
+        do {
+            // Check for optional type - only if followed by another identifier (type name)
+            // or if it's a known type keyword
+            std::string type = "int";  // Default type
+            TokenType next = peek().type;
+            TokenType after = (pos_ + 1 < (int)tokens_.size()) ? tokens_[pos_ + 1].type : TOK_EOF;
+
+            // Type is present if:
+            // 1. It's a type keyword (int, f32, str, etc.) followed by identifier
+            // 2. It's an identifier followed by another identifier (qualified type name)
+            bool has_type = false;
+            if (next == TOK_STAR) {
+                has_type = true;  // Pointer type
+            } else if (next == TOK_IDENT && after == TOK_IDENT) {
+                has_type = true;  // Qualified type name like "math.Vec2"
+            } else if (is_type_start() && after == TOK_IDENT) {
+                // Check if this looks like a type (identifier followed by identifier)
+                // vs a parameter name (identifier followed by , or ))
+                has_type = true;
+            }
+
+            if (has_type) {
+                type = parse_type();
+            }
+
+            if (!check(TOK_IDENT)) {
+                error_here(peek(), "Expect parameter name.");
+                return NULL;
+            }
+            Token name = advance();
+
+            params.push_back(FuncParam(type, name));
+        } while (match(TOK_COMMA));
+    }
+
+    if (!consume(TOK_RPAREN, "Expect ')' after parameters.")) {
+        return NULL;
+    }
+
+    if (!consume(TOK_ARROW, "Expect '->' after lambda parameters.")) {
+        return NULL;
+    }
+
+    // Parse body - can be expression or block
+    StatementNode* body = NULL;
+    std::string return_type = "int";
+
+    if (match(TOK_LBRACE)) {
+        // Block body - put back the LBRACE and parse block
+        pos_--;
+        body = parse_block();
+    } else {
+        // Expression body - wrap in ExprStmt
+        Expr* expr = parse_expression();
+        body = new ExprStmt(expr);
+    }
+
+    return new LambdaExpr(params, body, return_type);
+}
+
 bool Parser::parse_match_pattern() { return false; }
 
 bool Parser::is_assignment_op(const Token& t) const {

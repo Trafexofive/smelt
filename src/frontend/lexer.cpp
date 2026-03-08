@@ -64,6 +64,7 @@ TokenType Lexer::keyword_or_ident(const std::string& text) const {
         kw["if"] = TOK_KW_IF;
         kw["else"] = TOK_KW_ELSE;
         kw["for"] = TOK_KW_FOR;
+        kw["in"] = TOK_KW_IN;
         kw["while"] = TOK_KW_WHILE;
         kw["loop"] = TOK_KW_LOOP;
         kw["match"] = TOK_KW_MATCH;
@@ -197,6 +198,17 @@ std::vector<Token> Lexer::tokenize() {
         if (c == '=' && peek(0) == '>') {
             advance();
             out.push_back(make_token(TOK_FAT_ARROW, "=>", start_line, start_col));
+            continue;
+        }
+        if (c == '.' && peek(0) == '.' && peek(1) == '=') {
+            advance();
+            advance();
+            out.push_back(make_token(TOK_DOTDOTEQ, "..=", start_line, start_col));
+            continue;
+        }
+        if (c == '.' && peek(0) == '.') {
+            advance();
+            out.push_back(make_token(TOK_DOTDOT, "..", start_line, start_col));
             continue;
         }
         if (c == '+' && peek(0) == '+') {

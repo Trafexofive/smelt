@@ -178,6 +178,24 @@ struct ExternBlock : StatementNode {
 struct FuncParam {
     std::string type_name;
     Token name;
+
+    FuncParam() {}
+    FuncParam(const std::string& t, const Token& n) : type_name(t), name(n) {}
+    FuncParam(const std::string& t, const std::string& n) : type_name(t), name(Token(TOK_IDENT, n, 0, 0)) {}
+};
+
+// Lambda expression
+struct LambdaExpr : Expr {
+    std::vector<FuncParam> params;
+    StatementNode* body;  // Can be BlockStmt or ExprStmt wrapping an expression
+    std::string return_type;
+
+    LambdaExpr(const std::vector<FuncParam>& p, StatementNode* b, const std::string& ret)
+        : params(p), body(b), return_type(ret) {}
+    ~LambdaExpr() {
+        if (body) delete body;
+    }
+    void accept(Visitor& v);
 };
 
 struct InstanceDecl : StatementNode {
@@ -275,6 +293,7 @@ struct Visitor {
     virtual void visit_unary_expr(UnaryExpr& node) = 0;
     virtual void visit_call_expr(CallExpr& node) = 0;
     virtual void visit_array_literal_expr(ArrayLiteralExpr& node) = 0;
+    virtual void visit_lambda_expr(LambdaExpr& node) = 0;
     virtual void visit_block_stmt(BlockStmt& node) = 0;
     virtual void visit_expr_stmt(ExprStmt& node) = 0;
     virtual void visit_return_stmt(ReturnStmt& node) = 0;
