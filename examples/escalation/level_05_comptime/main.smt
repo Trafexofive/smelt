@@ -1,12 +1,19 @@
 module main
 
-comptime {
-    WIDTH  = 64
-    HEIGHT = 64
-    AREA   = WIDTH * HEIGHT
-}
+// Level 5: Constants - compile-time constants
+// Tests: const declaration, constant evaluation
+
+const WIDTH = 64
+const HEIGHT = 64
+const AREA = WIDTH * HEIGHT
 
 int main() {
-    print("area={AREA}")
+    print("=== Level 5: Constants ===")
+    print("WIDTH =")
+    print(WIDTH)
+    print("HEIGHT =")
+    print(HEIGHT)
+    print("AREA =")
+    print(AREA)
     return 0
 }

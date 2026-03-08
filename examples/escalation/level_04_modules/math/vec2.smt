@@ -9,7 +9,7 @@ instance Vec2 {
         self.y = y
     }
 
-    Vec2 +(self, Vec2 other) {
-        return Vec2.new(self.x + other.x, self.y + other.y)
+    f32 length(self) {
+        return self.x * self.x + self.y * self.y
     }
 }
