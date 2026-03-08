@@ -99,11 +99,20 @@ std::string Emitter::get_expr_type(Expr *expr) {
             return "bool";
     }
     if (VariableExpr *var = dynamic_cast<VariableExpr *>(expr)) {
-        if (var_types_.count(var->name.lexeme))
-            return var_types_[var->name.lexeme];
+        if (var_types_.count(var->name.lexeme)) {
+            std::string t = var_types_[var->name.lexeme];
+            // Normalize type names for proper format specifier detection
+            if (t == "f32") return "float";
+            if (t == "f64") return "double";
+            return t;
+        }
         // Check if it's an args field
         if (has_args_ && args_field_types_.count(var->name.lexeme)) {
-            return args_field_types_[var->name.lexeme];
+            std::string t = args_field_types_[var->name.lexeme];
+            // Normalize type names for proper format specifier detection
+            if (t == "f32") return "float";
+            if (t == "f64") return "double";
+            return t;
         }
         // Check if it's an instance type name
         if (instance_types_.count(var->name.lexeme)) {
