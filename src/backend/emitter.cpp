@@ -45,10 +45,18 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return "int";
     if (type_name == "void")
         return "void";
+    if (type_name == "byte" || type_name == "u8")
+        return "unsigned char";
+    if (type_name == "i8")
+        return "signed char";
     if (type_name.empty())
         return "int";
 
-    // Handle pointer types: T*
+    // Handle pointer types: *T (prefix) or T* (suffix)
+    if (type_name.size() > 0 && type_name[0] == '*') {
+        std::string base = type_name.substr(1);
+        return to_c_type(base) + "*";
+    }
     if (type_name.size() > 0 && type_name[type_name.size()-1] == '*') {
         std::string base = type_name.substr(0, type_name.size() - 1);
         return to_c_type(base) + "*";
@@ -129,6 +137,10 @@ std::string Emitter::get_expr_type(Expr *expr) {
                 if (t == "f64") return "double";
                 return t;
             }
+            // Known runtime string functions return str
+            if (v->name.lexeme == "smelt_str_concat_raw" || v->name.lexeme == "smelt_str_eq_raw") {
+                return "str";
+            }
         }
         if (MemberExpr* m = dynamic_cast<MemberExpr*>(call->callee)) {
             std::string full_name = get_expr_type(m->object) + "_" + m->property.lexeme;
@@ -138,6 +150,16 @@ std::string Emitter::get_expr_type(Expr *expr) {
                 if (t == "f32") return "float";
                 if (t == "f64") return "double";
                 return t;
+            }
+        }
+    }
+    // String concatenation returns str
+    if (BinaryExpr *bin = dynamic_cast<BinaryExpr *>(expr)) {
+        if (bin->op.type == TOK_PLUS) {
+            std::string lhs = get_expr_type(bin->left);
+            std::string rhs = get_expr_type(bin->right);
+            if ((lhs == "str" || lhs == "const char*") && (rhs == "str" || rhs == "const char*")) {
+                return "str";
             }
         }
     }
@@ -292,7 +314,8 @@ void Emitter::visit_literal_expr(LiteralExpr &node) {
 }
 
 void Emitter::visit_variable_expr(VariableExpr &node) {
-    if (has_args_ && args_field_names_.count(node.name.lexeme)) {
+    // Only use args.X form when we're inside the main function
+    if (has_args_ && in_main_ && args_field_names_.count(node.name.lexeme)) {
         out_ << "args." << node.name.lexeme;
     } else {
         out_ << node.name.lexeme;
@@ -384,6 +407,19 @@ void Emitter::visit_unary_expr(UnaryExpr &node) {
 void Emitter::visit_call_expr(CallExpr &node) {
     if (MemberExpr* m = dynamic_cast<MemberExpr*>(node.callee)) {
         std::string obj_type = get_expr_type(m->object);
+
+        // Handle string method calls (e.g., line.contains("/nick"))
+        if (obj_type == "str" || obj_type == "const char*") {
+            if (m->property.lexeme == "contains") {
+                out_ << "(strstr(";
+                m->object->accept(*this);
+                out_ << ", ";
+                node.args[0]->accept(*this);
+                out_ << ") != NULL)";
+                return;
+            }
+        }
+
         if (obj_type != "int" && obj_type != "str") { // It's an instance!
             // Check if this is a constructor call: TypeName.new(args)
             if (m->property.lexeme == "new") {
@@ -720,10 +756,35 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
 }
 
 void Emitter::visit_member_expr(MemberExpr& node) {
-    // Check if this is module.function access (e.g., string.len)
+    // Check if this is module.function access (e.g., string.len, chat.server.run)
+    // Collect all parts of the module path
+    std::vector<std::string> parts;
+    Expr* current = &node;
+    while (MemberExpr* m = dynamic_cast<MemberExpr*>(current)) {
+        parts.insert(parts.begin(), m->property.lexeme);
+        current = m->object;
+    }
+    if (VariableExpr* var = dynamic_cast<VariableExpr*>(current)) {
+        parts.insert(parts.begin(), var->name.lexeme);
+    }
+
+    // Check if any prefix is an imported module
+    // e.g., for "chat.server.run", check "chat", "chat.server"
+    std::string prefix;
+    for (size_t i = 0; i < parts.size() - 1; ++i) {
+        if (i > 0) prefix += ".";
+        prefix += parts[i];
+        if (imported_modules_.count(prefix)) {
+            // Found imported module prefix, emit just the remaining parts
+            // For "chat.server.run" with import "chat.server", emit "run"
+            out_ << parts[parts.size() - 1];
+            return;
+        }
+    }
+
+    // Fallback: emit as regular member access
     if (VariableExpr* var = dynamic_cast<VariableExpr*>(node.object)) {
         std::string module_name = var->name.lexeme;
-        // Only strip module name for imported modules
         if (imported_modules_.count(module_name)) {
             out_ << node.property.lexeme;
             return;
