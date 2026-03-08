@@ -387,8 +387,8 @@ void Emitter::visit_call_expr(CallExpr &node) {
         if (obj_type != "int" && obj_type != "str") { // It's an instance!
             // Check if this is a constructor call: TypeName.new(args)
             if (m->property.lexeme == "new") {
-                // Emit struct initializer: { arg1, arg2, ... }
-                out_ << "{";
+                // Emit struct initializer with cast: (TypeName){ arg1, arg2, ... }
+                out_ << "(" << obj_type << "){";
                 for (size_t i = 0; i < node.args.size(); ++i) {
                     if (i > 0) out_ << ", ";
                     node.args[i]->accept(*this);
@@ -401,6 +401,11 @@ void Emitter::visit_call_expr(CallExpr &node) {
             m->object->accept(*this);
             for (size_t i = 0; i < node.args.size(); ++i) {
                 out_ << ", ";
+                std::string arg_type = get_expr_type(node.args[i]);
+                // Pass instance types by pointer
+                if (instance_types_.count(arg_type)) {
+                    out_ << "&";
+                }
                 node.args[i]->accept(*this);
             }
             out_ << ")";
@@ -683,12 +688,19 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
             for (size_t j = 0; j < fd->params.size(); ++j) {
                 if (j > 0) out_ << ", ";
                 std::string ptype = to_c_type(fd->params[j].type_name);
+                std::string pname = fd->params[j].name.lexeme;
+
                 // Handle self parameter - convert to instance pointer
                 if (fd->params[j].type_name == "self" || fd->params[j].type_name == node.name.lexeme) {
                     ptype = node.name.lexeme + "*";
                 }
-                out_ << ptype << " " << fd->params[j].name.lexeme;
-                var_types_[fd->params[j].name.lexeme] = ptype;
+                // Handle other instance type parameters - convert to pointer
+                else if (instance_types_.count(fd->params[j].type_name)) {
+                    ptype = fd->params[j].type_name + "*";
+                }
+
+                out_ << ptype << " " << pname;
+                var_types_[pname] = ptype;
             }
             out_ << ") \n";
             if (fd->body) {
