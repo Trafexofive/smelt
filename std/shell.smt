@@ -7,3 +7,7 @@ extern "smelt_shell.h" {
 int exec(str cmd) {
     return smelt_shell_exec(cmd)
 }
+
+int system(str cmd) {
+    return smelt_shell_exec(cmd)
+}
