@@ -2,10 +2,41 @@
 
 Smelt language compiler/transpiler.
 
-Current focus:
-- C++98 compiler pipeline skeleton
-- Layered architecture (`core -> frontend -> middle -> backend`)
-- CLI command surface (`new`, `build`, `run`, `check`, `emit`, `clean`)
+**MVP v0.1** — A statically typed, GC-managed language that transpiles to clean readable C.
+
+## MVP Features
+
+### Core Language
+- **Types**: `int`, `float`, `str`, `bool`, `void`, and instance types
+- **Variables**: Type inference and explicit type declarations
+- **Functions**: Return type leading syntax, default arguments, member functions
+- **Control Flow**: `if/else`, `while`, `for` (classic C-style with `++`/`--`), `loop`
+- **Instances**: Struct-like types with fields and methods, including `self` parameter
+- **Modules**: `import` statements with wildcard support (`import pkg.*`)
+- **Member Access**: Dot notation for field/method access (`obj.field`, `obj.method()`)
+
+### Standard Library
+- `io`: `print()` builtin
+- `string`: String utilities
+- `math`: Math utilities (`clamp`)
+- `shell`: Shell command execution
+- `http`: HTTP server/client bindings
+- `net`: TCP networking
+- `thread`: pthread-backed threading
+- `channel`: Bounded FIFO channels
+
+### CLI Commands
+- `smelt check` — Typecheck only
+- `smelt emit` — Generate C code
+- `smelt build` — Transpile and compile
+- `smelt run` — Build and execute
+- `smelt new` — Scaffold new projects
+- `smelt bind` — Generate extern stubs from C headers
+- `smelt clean` — Remove build artifacts
+
+### Project Configuration
+- `.smelt.yml` for project metadata (`name`, `entry`, `build`, `cc`, `cflags`)
+- Caching with `.smeltcache/` for faster rebuilds
 
 ## Build
 
@@ -17,61 +48,39 @@ make
 ## Test
 
 ```sh
-make test
-make test-escalation
-make dogfood
-make test-runtime
-make test-cache-module
-make test-examples
-make examples-list
-make example/tcp_echo
+make test           # Run full test suite
+make test-smoke     # Quick smoke tests
+make test-pipeline  # Suite-driven compiler tests
+make test-runtime   # Runtime library tests
+make dogfood        # Test scaffolding commands
 ```
 
-Configurable pipeline knobs:
+## Example
 
-- `SMELT_BIN` compiler path (default `./build/smelt`)
-- `SMELT_FAIL_FAST=1` stop on first failing case
-- `SMELT_STRICT_XPASS=1` fail when an `xfail` case unexpectedly passes
-- `SMELT_VERBOSE=1` print command-level case execution
+```smelt
+module main
 
-Compiler caching:
+instance Vec2 {
+    f32 x
+    f32 y
 
-- `.smeltcache/check/*.ok` caches successful `smelt check` inputs
-- `.smeltcache/emit/*.c` caches generated C for `emit/build/run`
-- disable per-invocation with `--no-cache`
-- use `--verbose` to print cache hit/miss traces
+    f32 len(self) {
+        return self.x * self.x + self.y * self.y
+    }
+}
 
-CLI status:
-
-- Implemented: `new`, `build`, `run`, `check`, `emit`, `clean`
-- Config defaults are read from `.smelt.yml` (`name`, `entry`, `build`, `cc`, `cflags`)
-- `make dogfood` exercises real scaffold/build/run/clean flows in temp projects
-- `smelt new` templates: `default`, `http-app`, `cli-tool`
-
-Runtime status:
-
-- pthread-backed `thread`, `threadgroup`, `mutex` implemented in `src/runtime/smelt_thread.c`
-- bounded FIFO `channel` implemented in `src/runtime/smelt_channel.c`
-- utility/runtime helpers available for `str`, `math`, and `http` in `src/runtime/`
-- `make test-runtime` compiles and runs concurrent runtime stress tests
-
-Module/import status:
-
-- `import` resolution follows source-relative, `src/`, then `std/`
-- `check/emit/build/run` now parse transitive imported modules before continuing
-- wildcard imports are supported (`import pkg.*`)
-- import cycle detection reports explicit dependency cycles
-
-C wrapper foundation:
-
-- stdlib extern wrappers include `std/http.smt`, `std/shell.smt`, and `std/ncurses.smt`
-- `cli-tool` scaffolding creates `wrappers/ncurses.h` and `extern/ncurses.smt`
+int main() {
+    v = Vec2.new(3.0, 4.0)
+    print(v.len())
+    return 0
+}
+```
 
 ## Layout
 
-- `src/` compiler source
-- `src/runtime/` runtime C support files
-- `std/` standard library `.smt` files
-- `examples/` folder-based micro and repository-style examples
-- `tests/pipeline/` suite-driven, configurable compiler test harness
-- `docs/spec.md` language specification draft
+- `src/` — Compiler source (C++98)
+- `src/runtime/` — Runtime C support files
+- `std/` — Standard library `.smt` files
+- `examples/` — Example programs
+- `tests/` — Test suite
+- `docs/` — Language specification

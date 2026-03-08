@@ -12,7 +12,8 @@ trap 'rm -rf "$TMP_ROOT"' EXIT INT TERM
 [ -f "$TMP_ROOT/dogfood_app/build/generated.c" ]
 (cd "$TMP_ROOT/dogfood_app" && "$SMELT_BIN" build -o build/dogfood_app)
 [ -x "$TMP_ROOT/dogfood_app/build/dogfood_app" ]
-(cd "$TMP_ROOT/dogfood_app" && "$SMELT_BIN" run -- --dogfood)
+DOGFOOD_APP_OUT="$(cd "$TMP_ROOT/dogfood_app" && "$SMELT_BIN" run -- --dogfood)"
+echo "$DOGFOOD_APP_OUT" | grep -q "hello from"
 
 # 2) Scaffold and validate a library layout.
 "$SMELT_BIN" new "$TMP_ROOT/dogfood_lib" --type lib
@@ -22,7 +23,8 @@ trap 'rm -rf "$TMP_ROOT"' EXIT INT TERM
 "$SMELT_BIN" check examples/micro/hello/main.smt
 "$SMELT_BIN" build examples/micro/hello/main.smt -b "$TMP_ROOT/build_micro" -o "$TMP_ROOT/build_micro/hello"
 [ -x "$TMP_ROOT/build_micro/hello" ]
-"$SMELT_BIN" run examples/micro/hello/main.smt -b "$TMP_ROOT/build_micro_run" -o "$TMP_ROOT/build_micro_run/hello"
+DOGFOOD_MICRO_OUT="$("$SMELT_BIN" run examples/micro/hello/main.smt -b "$TMP_ROOT/build_micro_run" -o "$TMP_ROOT/build_micro_run/hello")"
+echo "$DOGFOOD_MICRO_OUT" | grep -q "hello from smelt micro example"
 
 # 4) Verify clean command against project config defaults.
 (cd "$TMP_ROOT/dogfood_app" && "$SMELT_BIN" clean)

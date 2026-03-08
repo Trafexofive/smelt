@@ -4,6 +4,13 @@ LDFLAGS :=
 
 BUILD_DIR := build
 TARGET := $(BUILD_DIR)/smelt
+SMELT_BIN_PATH := $(abspath $(TARGET))
+EXAMPLES_ROOT := examples
+DEFAULT_EXAMPLES_SUB := repository
+
+define canonical_example_path
+$(if $(filter $(EXAMPLES_ROOT)/%,$1),$1,$(EXAMPLES_ROOT)/$(if $(findstring /,$1),$1,$(DEFAULT_EXAMPLES_SUB)/$1))
+endef
 
 SRC := \
 	src/main.cpp \
@@ -21,7 +28,7 @@ SRC := \
 
 OBJ := $(SRC:src/%.cpp=$(BUILD_DIR)/%.o)
 
-.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli test-runtime test-cache-module test-examples benchmark-examples examples-list dogfood run install uninstall
+.PHONY: all debug clean test test-smoke test-pipeline test-escalation test-cli test-runtime test-cache-module test-examples benchmark-examples examples-list dogfood run install uninstall cache-clean clean-all example
 
 all: CXXFLAGS += -O2 -DNDEBUG
 all: $(TARGET)
@@ -39,6 +46,11 @@ $(BUILD_DIR)/%.o: src/%.cpp
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+cache-clean:
+	rm -rf .smeltcache
+
+clean-all: clean cache-clean
 
 test: test-smoke test-pipeline test-cli test-runtime test-cache-module test-examples dogfood
 
@@ -66,6 +78,7 @@ test-runtime:
 	gcc -std=c99 -Wall -Wextra -I./src \
 		tests/runtime_util_test.c \
 		src/runtime/smelt_str.c \
+		src/runtime/smelt_gc.c \
 		src/runtime/smelt_math.c \
 		src/runtime/smelt_http.c \
 		src/runtime/smelt_shell.c \
@@ -87,7 +100,9 @@ examples-list:
 	@ls -1 examples/repository
 
 example/%: $(TARGET)
-	./tests/examples_repository_test.sh $*
+	@EXAMPLE_PATH="$(call canonical_example_path,$*)" && \
+	 printf '[example] %s\n' "$$EXAMPLE_PATH" && \
+	 SMELT_BIN="$(SMELT_BIN_PATH)" ./tests/run_example.sh "$$EXAMPLE_PATH"
 
 dogfood: $(TARGET)
 	./tests/dogfood_test.sh

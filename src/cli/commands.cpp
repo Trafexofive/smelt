@@ -3,6 +3,8 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <cctype>
+#include <sstream>
 
 #include "cli/common.hpp"
 #include "cli/pipeline.hpp"
@@ -21,6 +23,7 @@ static void print_help() {
         << "  run      build then execute\n"
         << "  check    typecheck only, no output\n"
         << "  emit     dump generated C, no compile\n"
+        << "  bind     generate extern stubs from a C header\n"
         << "  clean    remove build artifacts\n\n"
         << "build/run options:\n"
         << "  -o, --out <path>       output binary path\n"
@@ -36,7 +39,466 @@ static void print_help() {
         << "  -o, --out <file>       write generated C file\n\n"
         << "new options:\n"
         << "  --type <app|lib|bare>\n"
-        << "  --template <default|http-app|cli-tool>\n";
+        << "  --template <default|http-app|cli-tool>\n\n"
+        << "bind options:\n"
+        << "  -o, --out <file>       write generated .smt extern file\n"
+        << "  --module <name>        module name (default: extern.<header_stem>)\n";
+}
+
+static std::string basename_of(const std::string& path) {
+    std::string::size_type slash = path.find_last_of('/');
+    if (slash == std::string::npos) {
+        return path;
+    }
+    return path.substr(slash + 1);
+}
+
+static std::string stem_of(const std::string& file) {
+    std::string::size_type dot = file.find_last_of('.');
+    if (dot == std::string::npos) {
+        return file;
+    }
+    return file.substr(0, dot);
+}
+
+static std::string sanitize_ident(const std::string& in) {
+    std::string out;
+    std::string::size_type i;
+    for (i = 0; i < in.size(); ++i) {
+        char c = in[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+            out.push_back(c);
+        } else {
+            out.push_back('_');
+        }
+    }
+    if (out.empty()) {
+        out = "bind";
+    }
+    return out;
+}
+
+static std::string fallback_arg_name(int idx) {
+    std::ostringstream oss;
+    oss << "arg" << idx;
+    return oss.str();
+}
+
+static std::string map_c_type(const std::string& ctype, bool pointer) {
+    std::string t = trim(ctype);
+
+    // Handle pointer types
+    if (pointer) {
+        if (t.find("char") != std::string::npos) {
+            return "str";
+        }
+        return "any";
+    }
+
+    // Handle void
+    if (t == "void") {
+        return "void";
+    }
+
+    // Handle bool types
+    if (t == "bool" || t == "_Bool") {
+        return "bool";
+    }
+
+    // Handle integer types
+    if (t == "int" || t == "signed int") {
+        return "int";
+    }
+    if (t == "unsigned int" || t == "uint") {
+        return "uint";
+    }
+    if (t == "short" || t == "signed short") {
+        return "i16";
+    }
+    if (t == "unsigned short") {
+        return "u16";
+    }
+    if (t == "long" || t == "signed long") {
+        return "i64";
+    }
+    if (t == "unsigned long") {
+        return "u64";
+    }
+    if (t == "long long" || t == "signed long long") {
+        return "i64";
+    }
+    if (t == "unsigned long long") {
+        return "u64";
+    }
+    if (t == "char") {
+        return "byte";
+    }
+    if (t == "signed char") {
+        return "i8";
+    }
+    if (t == "unsigned char") {
+        return "u8";
+    }
+    if (t == "size_t") {
+        return "uint";
+    }
+    if (t == "ptrdiff_t") {
+        return "int";
+    }
+
+    // Handle float types
+    if (t == "float") {
+        return "f32";
+    }
+    if (t == "double") {
+        return "f64";
+    }
+    if (t == "long double") {
+        return "f64";
+    }
+
+    // Handle raylib and common struct types - keep as-is for instance reference
+    // These will be defined as instances in the generated file
+    static const char* known_types[] = {
+        "Vector2", "Vector3", "Vector4",
+        "Matrix",
+        "Color",
+        "Rectangle",
+        "Image",
+        "Texture", "Texture2D", "TextureCubemap",
+        "RenderTexture", "RenderTexture2D",
+        "NPatchInfo",
+        "GlyphInfo",
+        "Font",
+        "Camera3D", "Camera2D", "Camera",
+        "Mesh",
+        "Shader",
+        "MaterialMap",
+        "Material",
+        "Transform",
+        "BoneInfo", "Bone",
+        "Model",
+        "ModelAnimation",
+        "Ray",
+        "RayCollision",
+        "BoundingBox",
+        "Wave",
+        "Sound",
+        "Music",
+        "AudioStream",
+        "VRDeviceDescriptor",
+        "VrStereoConfig",
+        "FilePathList",
+        "AutomationEvent",
+        "AutomationEventList",
+        NULL
+    };
+
+    for (int i = 0; known_types[i] != NULL; ++i) {
+        if (t == known_types[i]) {
+            return t;  // Return as-is, will reference instance type
+        }
+    }
+
+    // Default: treat unknown struct types as instance types
+    // This allows raylib structs to pass through
+    if (t[0] >= 'A' && t[0] <= 'Z') {
+        return t;
+    }
+
+    return "int";
+}
+
+static bool parse_param(const std::string& raw, int idx, std::string& out) {
+    std::string p = trim(raw);
+    std::string::size_type sp;
+    std::string name;
+    std::string ctype;
+    bool pointer = false;
+
+    if (p.empty() || p == "void" || p == "...") {
+        out.clear();
+        return false;
+    }
+
+    while (p.find("const ") != std::string::npos) {
+        p = trim(p.substr(0, p.find("const ")) + p.substr(p.find("const ") + 6));
+    }
+
+    sp = p.find_last_of(" \t");
+    if (sp == std::string::npos) {
+        ctype = p;
+        name = fallback_arg_name(idx);
+    } else {
+        ctype = trim(p.substr(0, sp));
+        name = trim(p.substr(sp + 1));
+    }
+
+    if (!name.empty() && name[0] == '*') {
+        pointer = true;
+        name = trim(name.substr(1));
+    }
+    if (ctype.find('*') != std::string::npos) {
+        pointer = true;
+        while (ctype.find('*') != std::string::npos) {
+            ctype.erase(ctype.find('*'), 1);
+        }
+        ctype = trim(ctype);
+    }
+    if (name.empty()) {
+        name = fallback_arg_name(idx);
+    }
+    name = sanitize_ident(name);
+
+    out = map_c_type(ctype, pointer) + " " + name;
+    return true;
+}
+
+static bool parse_c_decl(const std::string& line, std::string& sig_out) {
+    std::string decl = trim(line);
+    std::string::size_type lp;
+    std::string::size_type rp;
+    std::string left;
+    std::string args;
+    std::string::size_type sp;
+    std::string name;
+    std::string ret;
+    bool ret_ptr = false;
+    std::vector<std::string> smt_params;
+    std::vector<std::string>::size_type i;
+
+    if (decl.empty() || decl[0] == '#' || decl.find("typedef") != std::string::npos) {
+        return false;
+    }
+    if (decl.find(';') == std::string::npos || decl.find('(') == std::string::npos ||
+        decl.find(')') == std::string::npos) {
+        return false;
+    }
+
+    if (decl.find("extern ") == 0) {
+        decl = trim(decl.substr(7));
+    }
+
+    lp = decl.find('(');
+    rp = decl.find(')', lp);
+    if (lp == std::string::npos || rp == std::string::npos) {
+        return false;
+    }
+
+    left = trim(decl.substr(0, lp));
+    args = trim(decl.substr(lp + 1, rp - lp - 1));
+    if (left.find("static") == 0 || left.find("inline") != std::string::npos) {
+        return false;
+    }
+
+    // Strip common macros (RLAPI, RLAPIV, etc.)
+    while (left.find("RLAPI") == 0 || left.find("API") == 0 ||
+           left.find("EXTERN") == 0 || left.find("EXPORT") == 0) {
+        std::string::size_type space = left.find_first_of(" \t");
+        if (space == std::string::npos) break;
+        left = trim(left.substr(space));
+    }
+
+    sp = left.find_last_of(" \t");
+    if (sp == std::string::npos) {
+        return false;
+    }
+
+    name = trim(left.substr(sp + 1));
+    ret = trim(left.substr(0, sp));
+    if (!name.empty() && name[0] == '*') {
+        ret_ptr = true;
+        name = trim(name.substr(1));
+    }
+    if (ret.find('*') != std::string::npos) {
+        ret_ptr = true;
+        while (ret.find('*') != std::string::npos) {
+            ret.erase(ret.find('*'), 1);
+        }
+        ret = trim(ret);
+    }
+    name = sanitize_ident(name);
+
+    if (!args.empty()) {
+        std::string cur;
+        int param_idx = 0;
+        std::string::size_type k;
+        for (k = 0; k <= args.size(); ++k) {
+            char ch = (k < args.size()) ? args[k] : ',';
+            if (ch == ',') {
+                std::string smt_p;
+                if (parse_param(cur, param_idx++, smt_p)) {
+                    smt_params.push_back(smt_p);
+                }
+                cur.clear();
+            } else {
+                cur.push_back(ch);
+            }
+        }
+    }
+
+    sig_out = "    " + map_c_type(ret, ret_ptr) + " " + name + "(";
+    for (i = 0; i < smt_params.size(); ++i) {
+        if (i > 0) {
+            sig_out += ", ";
+        }
+        sig_out += smt_params[i];
+    }
+    sig_out += ")";
+    return true;
+}
+
+static int cmd_bind(int argc, char** argv) {
+    std::string header_path;
+    std::string out_path;
+    std::string module_name;
+    std::string src;
+    std::string header_base;
+    std::string header_stem;
+    std::string out;
+    bool in_block_comment = false;
+
+    int i;
+    for (i = 2; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "-o" || arg == "--out") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: " << arg << " expects a value\n";
+                return 1;
+            }
+            out_path = argv[++i];
+        } else if (arg == "--module") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --module expects a value\n";
+                return 1;
+            }
+            module_name = argv[++i];
+        } else if (!arg.empty() && arg[0] == '-') {
+            std::cerr << "error: unknown option for bind: " << arg << "\n";
+            return 1;
+        } else if (header_path.empty()) {
+            header_path = arg;
+        } else {
+            std::cerr << "error: unexpected argument: " << arg << "\n";
+            return 1;
+        }
+    }
+
+    if (header_path.empty()) {
+        std::cerr << "error: usage: smelt bind <header.h> [-o out.smt] [--module <name>]\n";
+        return 1;
+    }
+    if (!read_file(header_path, src)) {
+        std::cerr << "error: failed to read header: " << header_path << "\n";
+        return 1;
+    }
+
+    header_base = basename_of(header_path);
+    header_stem = sanitize_ident(stem_of(header_base));
+    if (module_name.empty()) {
+        module_name = header_stem;
+    }
+    if (out_path.empty()) {
+        out_path = header_stem + ".smt";
+    }
+
+    // Generate output
+    out += "module ";
+    out += module_name;
+    out += "\n\n";
+
+    // Note: We don't generate instance declarations for struct types.
+    // The C header already defines them, and we just reference them as opaque types.
+    // This avoids redefinition conflicts.
+
+    out += "extern \"";
+    out += header_base;
+    out += "\" {\n";
+
+    // Second pass: parse function declarations
+    {
+        std::istringstream in(src);
+        std::string line;
+        std::string stmt;
+        in_block_comment = false;
+
+        while (std::getline(in, line)) {
+            std::string cleaned;
+            std::string::size_type j = 0;
+
+            while (j < line.size()) {
+                if (!in_block_comment && j + 1 < line.size() && line[j] == '/' && line[j + 1] == '*') {
+                    in_block_comment = true;
+                    j += 2;
+                    continue;
+                }
+                if (in_block_comment && j + 1 < line.size() && line[j] == '*' && line[j + 1] == '/') {
+                    in_block_comment = false;
+                    j += 2;
+                    continue;
+                }
+                if (!in_block_comment && j + 1 < line.size() && line[j] == '/' && line[j + 1] == '/') {
+                    break;
+                }
+                if (!in_block_comment) {
+                    cleaned.push_back(line[j]);
+                }
+                ++j;
+            }
+
+            std::string tline = trim(cleaned);
+            if (!tline.empty() && tline[0] == '#') {
+                continue;
+            }
+
+            // Track extern "C" blocks - skip the block markers but parse content
+            if (tline.find("extern \"C\"") != std::string::npos) {
+                // Remove extern "C" { from the line
+                size_t brace = tline.find('{');
+                if (brace != std::string::npos) {
+                    tline = trim(tline.substr(brace + 1));
+                }
+            }
+            if (tline == "}") {
+                continue;  // Skip closing brace
+            }
+            // Remove standalone closing braces
+            if (!tline.empty() && tline[0] == '}' && tline.find_first_not_of("} \t") == std::string::npos) {
+                continue;
+            }
+
+            if (!tline.empty()) {
+                if (!stmt.empty()) {
+                    stmt += " ";
+                }
+                stmt += tline;
+            }
+
+            while (stmt.find(';') != std::string::npos) {
+                std::string::size_type semi = stmt.find(';');
+                std::string decl = trim(stmt.substr(0, semi + 1));
+                std::string sig;
+                if (parse_c_decl(decl, sig)) {
+                    out += sig;
+                    out += "\n";
+                }
+                if (semi + 1 >= stmt.size()) {
+                    stmt.clear();
+                } else {
+                    stmt = trim(stmt.substr(semi + 1));
+                }
+            }
+        }
+    }
+
+    out += "}\n";
+
+    if (!write_file(out_path, out)) {
+        std::cerr << "error: failed to write output: " << out_path << "\n";
+        return 1;
+    }
+    std::cout << "generated " << out_path << "\n";
+    return 0;
 }
 
 static int cmd_emit(int argc, char** argv, const ProjectConfig& cfg) {
@@ -65,7 +527,7 @@ static int cmd_emit(int argc, char** argv, const ProjectConfig& cfg) {
         }
     }
 
-    opts.cache_salt = cfg.cc + "|" + cfg.cflags;
+    opts.cache_salt = cfg.cc + "|" + cfg.cflags + "|emitter-v6";
     return run_frontend_pipeline(target, true, out, opts);
 }
 
@@ -86,7 +548,7 @@ static int cmd_check(int argc, char** argv, const ProjectConfig& cfg) {
             target = arg;
         }
     }
-    opts.cache_salt = cfg.cc + "|" + cfg.cflags;
+    opts.cache_salt = cfg.cc + "|" + cfg.cflags + "|emitter-v6";
     return run_frontend_pipeline(target, false, "", opts);
 }
 
@@ -168,7 +630,7 @@ static int cmd_build_like(int argc, char** argv, const ProjectConfig& cfg, const
         return 1;
     }
 
-    opts.cache_salt = cc + "|" + cflags + "|" + runtime_src_dir;
+    opts.cache_salt = cc + "|" + cflags + "|" + runtime_src_dir + "|emitter-v6";
     if (run_frontend_pipeline(entry, true, c_path, opts) != 0) {
         return 1;
     }
@@ -466,6 +928,9 @@ int run_cli(int argc, char** argv) {
     }
     if (cmd == "emit") {
         return cmd_emit(argc, argv, cfg);
+    }
+    if (cmd == "bind") {
+        return cmd_bind(argc, argv);
     }
     if (cmd == "build") {
         return cmd_build_like(argc, argv, cfg, runtime_src_dir, false);

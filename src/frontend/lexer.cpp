@@ -96,7 +96,29 @@ std::vector<Token> Lexer::tokenize() {
         int start_col = col_;
         char c = advance();
 
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_') {
+        // Check for standalone underscore (wildcard pattern in match)
+        // Only treat as underscore if it's truly standalone (followed by whitespace or =>)
+        if (c == '_') {
+            char next = peek(0);
+            if (next == ' ' || next == '\t' || next == '\n' || next == '\r' || next == '=' || next == ',' || next == ')' || next == '}' || next == '\0') {
+                out.push_back(make_token(TOK_UNDERSCORE, "_", start_line, start_col));
+                continue;
+            }
+            // Otherwise, treat as start of identifier
+            std::string text = "_";
+            while (1) {
+                char p = peek(0);
+                if ((p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') || (p >= '0' && p <= '9') || p == '_') {
+                    text.push_back(advance());
+                } else {
+                    break;
+                }
+            }
+            out.push_back(make_token(keyword_or_ident(text), text, start_line, start_col));
+            continue;
+        }
+
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
             std::string text;
             text.push_back(c);
             while (1) {
@@ -170,6 +192,21 @@ std::vector<Token> Lexer::tokenize() {
         if (c == '-' && peek(0) == '>') {
             advance();
             out.push_back(make_token(TOK_ARROW, "->", start_line, start_col));
+            continue;
+        }
+        if (c == '=' && peek(0) == '>') {
+            advance();
+            out.push_back(make_token(TOK_FAT_ARROW, "=>", start_line, start_col));
+            continue;
+        }
+        if (c == '+' && peek(0) == '+') {
+            advance();
+            out.push_back(make_token(TOK_PLUS_PLUS, "++", start_line, start_col));
+            continue;
+        }
+        if (c == '-' && peek(0) == '-') {
+            advance();
+            out.push_back(make_token(TOK_MINUS_MINUS, "--", start_line, start_col));
             continue;
         }
 

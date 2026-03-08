@@ -17,6 +17,38 @@
 namespace smelt {
 namespace cli {
 
+static bool remove_dir_tree(const std::string& path, bool verbose) {
+    if (!path_exists(path)) {
+        return true;
+    }
+    std::string cmd = "rm -rf " + shell_quote(path);
+    return run_shell(cmd, verbose) == 0;
+}
+
+static bool clear_cache_on_change(const std::string& cache_root, const std::string& signature,
+                                  bool verbose) {
+    std::string signature_path = cache_root + "/.signature";
+    std::string prev;
+    if (path_exists(signature_path) && read_file(signature_path, prev)) {
+        prev = trim(prev);
+    }
+    if (!prev.empty() && prev == signature) {
+        return true;
+    }
+
+    if (!remove_dir_tree(cache_root + "/emit", verbose)) {
+        return false;
+    }
+    if (!remove_dir_tree(cache_root + "/check", verbose)) {
+        return false;
+    }
+
+    if (!ensure_dir(cache_root)) {
+        return false;
+    }
+    return write_file(signature_path, signature + "\n");
+}
+
 static std::string module_path_to_rel(const std::string& module_path) {
     std::string rel = module_path;
     std::string::size_type i;
@@ -269,6 +301,11 @@ int run_frontend_pipeline(const std::string& source_path, bool emit_c, const std
     std::string cache_dir = cache_root + (emit_c ? "/emit" : "/check");
     std::string cache_mark = cache_dir + "/" + hash + (emit_c ? ".c" : ".ok");
 
+    if (opts.use_cache && !clear_cache_on_change(cache_root, hash, opts.verbose)) {
+        errors.error(cache_root, 1, 1, "failed to reset cache after source change");
+        return 1;
+    }
+
     if (opts.use_cache && path_exists(cache_mark)) {
         if (opts.verbose) {
             std::cerr << "[cache] hit " << cache_mark << "\n";
@@ -287,6 +324,11 @@ int run_frontend_pipeline(const std::string& source_path, bool emit_c, const std
     }
 
     smelt::ProgramNode* entry_program = 0;
+    std::string entry_source;
+    smelt::Resolver::Metadata entry_metadata;
+
+    // Collect all statements from imported modules
+    std::vector<smelt::StatementNode*> imported_statements;
 
     for (fi = 0; fi < files.size(); ++fi) {
         const std::string& file = files[fi];
@@ -295,6 +337,10 @@ int run_frontend_pipeline(const std::string& source_path, bool emit_c, const std
             errors.error(file, 1, 1, "could not read source file");
             if (entry_program) {
                 delete entry_program;
+            }
+            // Clean up imported statements
+            for (size_t i = 0; i < imported_statements.size(); ++i) {
+                delete imported_statements[i];
             }
             return 1;
         }
@@ -308,20 +354,48 @@ int run_frontend_pipeline(const std::string& source_path, bool emit_c, const std
 
         smelt::Resolver resolver(errors);
         smelt::IRPass irpass(errors);
-        bool ok = resolver.resolve(program) && irpass.run(program);
+        bool ok = resolver.resolve(program, source) && irpass.run(program);
         if (errors.had_error() || !ok) {
             delete program;
             if (entry_program) {
                 delete entry_program;
+            }
+            // Clean up imported statements
+            for (size_t i = 0; i < imported_statements.size(); ++i) {
+                delete imported_statements[i];
             }
             return 1;
         }
 
         if (file == canonical_entry) {
             entry_program = program;
+            entry_source = source;
+            entry_metadata = resolver.metadata();
         } else {
+            // Collect non-import statements from imported modules
+            for (size_t i = 0; i < program->statements.size(); ++i) {
+                smelt::StatementNode* stmt = program->statements[i];
+                // Skip import and args declarations - we don't need to re-emit them
+                // But we keep them so the emitter can process imports for module resolution
+                if (!dynamic_cast<smelt::ArgsDecl*>(stmt)) {
+                    imported_statements.push_back(stmt);
+                    program->statements[i] = NULL;  // Prevent double-delete
+                }
+            }
             delete program;
         }
+    }
+
+    // Merge imported statements into entry program
+    if (entry_program && !imported_statements.empty()) {
+        // Insert imported statements at the beginning
+        std::vector<smelt::StatementNode*> merged;
+        merged.insert(merged.end(), imported_statements.begin(), imported_statements.end());
+        merged.insert(merged.end(), entry_program->statements.begin(), entry_program->statements.end());
+
+        // Replace entry_program statements (don't delete old ones, they're now in merged)
+        entry_program->statements = merged;
+        imported_statements.clear();  // Ownership transferred to entry_program
     }
 
     if (emit_c) {
@@ -335,7 +409,7 @@ int run_frontend_pipeline(const std::string& source_path, bool emit_c, const std
         }
 
         smelt::Emitter emitter(errors);
-        if (!entry_program || !emitter.emit_c(entry_program, out_c_path)) {
+        if (!entry_program || !emitter.emit_c(entry_program, out_c_path, entry_source, entry_metadata)) {
             if (entry_program) {
                 delete entry_program;
             }
@@ -365,7 +439,21 @@ int compile_c_file(const std::string& cc, const std::string& cflags, const std::
     std::string cmd = cc + " " + cflags + " -I" + rt + " " + shell_quote(c_path) +
                       " " + rt + "/smelt_gc.c " + rt + "/smelt_str.c " + rt + "/smelt_thread.c " +
                       rt + "/smelt_channel.c " + rt + "/smelt_math.c " + rt + "/smelt_http.c " +
-                      rt + "/smelt_shell.c " + rt + "/smelt_net.c -pthread -o " + shell_quote(out_path);
+                      rt + "/smelt_shell.c " + rt + "/smelt_net.c -pthread";
+
+    // Auto-detect and link external libraries
+    std::string c_source;
+    if (read_file(c_path, c_source)) {
+        if (c_source.find("#include <ncurses.h>") != std::string::npos ||
+            c_source.find("#include <curses.h>") != std::string::npos) {
+            cmd += " -lncurses";
+        }
+        if (c_source.find("#include <raylib.h>") != std::string::npos) {
+            cmd += " -lraylib -lm -lpthread -ldl -lrt -lX11";
+        }
+    }
+
+    cmd += " -o " + shell_quote(out_path);
     return run_shell(cmd, verbose);
 }
 

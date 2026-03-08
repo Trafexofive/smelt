@@ -19,7 +19,10 @@ void ErrorReporter::set_source(const std::string& file, const std::string& text)
     source_lines_[file] = lines;
 }
 
+const int MAX_ERRORS = 10;
+
 void ErrorReporter::error(const std::string& file, int line, int col, const std::string& msg) {
+    if (source_lines_.size() > MAX_ERRORS && has_error_) return; // Cap error reporting
     has_error_ = true;
     print_with_excerpt("error", file, line, col, msg);
 }

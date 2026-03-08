@@ -15,46 +15,58 @@ public:
     ProgramNode* parse_program();
 
 private:
-    bool parse_top_level();
-    bool parse_statement();
-    bool parse_block();
+    StatementNode* parse_top_level();
+    StatementNode* parse_statement();
+    BlockStmt* parse_block();
 
-    bool parse_import_decl();
-    bool parse_module_decl();
-    bool parse_extern_block();
-    bool parse_instance_decl();
-    bool parse_member_decl();
-    bool parse_comptime_decl();
-    bool parse_args_block();
-    bool parse_var_or_expr_stmt();
-    bool parse_return_stmt();
-    bool parse_if_stmt();
-    bool parse_while_stmt();
-    bool parse_for_stmt();
-    bool parse_loop_stmt();
-    bool parse_match_stmt();
-    bool parse_break_stmt();
-    bool parse_continue_stmt();
+    ImportDecl* parse_import_decl();
+    // module_decl, extern_block, instance_decl, comptime_decl, args_block are placeholders for now returning StatementNode* or nullptr
+    StatementNode* parse_module_decl();
+    StatementNode* parse_extern_block();
+    StatementNode* parse_instance_decl();
+    StatementNode* parse_comptime_decl();
+    StatementNode* parse_args_block();
 
-    bool parse_func_decl_after_type_and_name(const Token& name_tok, bool allow_body_optional);
+    StatementNode* parse_var_or_expr_stmt();
+    ReturnStmt* parse_return_stmt();
+    IfStmt* parse_if_stmt();
+    WhileStmt* parse_while_stmt();
+    
+    // For now, map these to StatementNode* or specific types if we have them
+    StatementNode* parse_for_stmt();
+    StatementNode* parse_loop_stmt();
+    StatementNode* parse_match_stmt();
+    StatementNode* parse_break_stmt();
+    StatementNode* parse_continue_stmt();
 
-    bool parse_type();
-    bool parse_type_suffixes();
+    // Helper for function parsing
+    FuncDecl* parse_func_decl_after_type_and_name(const Token& name_tok, const std::string& type_name, bool allow_body_optional);
+
+    // Type parsing returns string representation for now
+    std::string parse_type();
+    // parse_type_suffixes modifies the string
+    void parse_type_suffixes(std::string& base_type);
+    
+    // Generic params just consumed for now
     bool parse_generic_params();
-    bool parse_param_list();
+    
+    std::vector<FuncParam> parse_param_list();
 
-    bool parse_expression();
-    bool parse_assignment();
-    bool parse_logic_or();
-    bool parse_logic_and();
-    bool parse_equality();
-    bool parse_comparison();
-    bool parse_term();
-    bool parse_factor();
-    bool parse_unary();
-    bool parse_postfix();
-    bool parse_primary();
-    bool parse_lambda();
+    Expr* parse_expression();
+    Expr* parse_assignment();
+    Expr* parse_logic_or();
+    Expr* parse_logic_and();
+    Expr* parse_equality();
+    Expr* parse_comparison();
+    Expr* parse_term();
+    Expr* parse_factor();
+    Expr* parse_unary();
+    Expr* parse_postfix();
+    Expr* parse_primary();
+    Expr* parse_lambda();
+
+    // Helper for member parsing
+    StatementNode* parse_member_decl();
 
     bool parse_match_pattern();
     bool looks_like_generic_args() const;
@@ -76,12 +88,22 @@ private:
 
     void error_here(const Token& t, const char* msg);
 
+    // Helper to synchronize after error
+    void synchronize();
+
+    // Scope tracking for variable declarations
+    void push_scope();
+    void pop_scope();
+    void declare_var(const std::string& name);
+    bool is_var_declared(const std::string& name) const;
+
 private:
     std::string file_name_;
     const std::vector<Token>& tokens_;
     ErrorReporter& errors_;
     int pos_;
     bool panic_;
+    std::vector<std::vector<std::string> > scopes_;
 };
 
 } // namespace smelt

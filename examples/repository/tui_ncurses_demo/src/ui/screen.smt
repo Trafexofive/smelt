@@ -1,18 +1,11 @@
 module ui.screen
 
-extern "ncurses.h" {
-    int initscr()
-    int endwin()
-    int cbreak()
-    int noecho()
-    int refresh()
-}
+import terminal
 
 int boot() {
-    initscr()
-    cbreak()
-    noecho()
-    refresh()
-    endwin()
+    term = Terminal.new()
+    term.enter_raw()
+    term.repaint()
+    term.leave_raw()
     return 0
 }

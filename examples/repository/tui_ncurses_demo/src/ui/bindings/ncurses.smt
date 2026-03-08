@@ -1,7 +1,7 @@
-module extern.ncurses
+module bindings.ncurses
 
 extern "ncurses.h" {
-    int initscr()
+    any initscr()
     int endwin()
     int cbreak()
     int noecho()

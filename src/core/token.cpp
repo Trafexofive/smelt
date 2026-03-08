@@ -30,6 +30,8 @@ const char* token_type_name(TokenType t) {
         case TOK_STAR: return "*";
         case TOK_SLASH: return "/";
         case TOK_PERCENT: return "%";
+        case TOK_PLUS_PLUS: return "++";
+        case TOK_MINUS_MINUS: return "--";
         case TOK_EQUAL: return "=";
         case TOK_BANG: return "!";
         case TOK_LT: return "<";
@@ -39,6 +41,7 @@ const char* token_type_name(TokenType t) {
         case TOK_LE: return "<=";
         case TOK_GE: return ">=";
         case TOK_ARROW: return "->";
+        case TOK_FAT_ARROW: return "=>";
         case TOK_KW_IMPORT: return "import";
         case TOK_KW_MODULE: return "module";
         case TOK_KW_INSTANCE: return "instance";
@@ -58,6 +61,7 @@ const char* token_type_name(TokenType t) {
         case TOK_KW_TRUE: return "true";
         case TOK_KW_FALSE: return "false";
         case TOK_KW_NULL: return "null";
+        case TOK_UNDERSCORE: return "_";
     }
     return "unknown";
 }

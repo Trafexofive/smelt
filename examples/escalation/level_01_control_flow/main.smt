@@ -11,10 +11,14 @@ int main() {
         total--
     }
 
-    match 2 {
-        0    => print("zero")
-        1, 2 => print("one/two")
-        _    => print("other")
+    // if/else control flow
+    x = 2
+    if x == 0 {
+        print("zero")
+    } else if x == 1 {
+        print("one")
+    } else {
+        print("other")
     }
 
     return 0

@@ -24,6 +24,7 @@ int main() {
     print("n={n} pi={pi} ok={ok} same={same}")
     if path != null {
         print("PATH present")
+        print("PATH={path}")
     }
 
     shell.exec("echo stdlib_qol shell ok")

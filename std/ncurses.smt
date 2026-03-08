@@ -1,13 +1,15 @@
 module ncurses
 
 extern "ncurses.h" {
-
-    int initscr()
+    void* initscr()
     int endwin()
-    int cbreak()
+    int wrefresh(void* win)
+    int wclear(void* win)
+    int mvwaddstr(void* win, int y, int x, str s)
+    int wgetch(void* win)
+    int keypad(void* win, bool bf)
+    int curs_set(int visibility)
     int noecho()
-    int keypad(any win, bool bf)
-    int printw(str fmt, ...)
-    int refresh()
-    int getch()
+    int cbreak()
+    void* stdscr
 }

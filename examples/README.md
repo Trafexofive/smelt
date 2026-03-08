@@ -10,6 +10,8 @@ Examples are organized as folder-based mini projects.
 
 - `micro/hello/` simple hello world.
 - `micro/fizzbuzz/` basic control-flow demo.
+- `micro/test-tui.smt` quick command handler demo that prints `/echo`/`/exit` responses.
+- `micro/cmd_handler.smt` lightweight command dispatcher that understands `/echo` and `/exit`.
 
 ## Repository
 
@@ -17,6 +19,8 @@ Examples are organized as folder-based mini projects.
 - `repository/http_quickstart/` HTTP starter with args and module split.
 - `repository/cli_toolkit/` CLI starter with wildcard imports and shell integration.
 - `repository/tui_ncurses_demo/` TUI starter with ncurses wrapper foundation.
+- `repository/task_orchestrator/` production-style task orchestration layout (`app/domain/infra`).
+- `repository/gateway_stack/` gateway + worker stack (`gateway/platform/contracts`).
 
 Run all repository examples end-to-end:
 

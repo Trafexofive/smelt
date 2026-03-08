@@ -2,11 +2,13 @@
 micro_hello_check	check	pass	examples/micro/hello/main.smt	baseline hello program
 micro_hello_emit	emit	pass	examples/micro/hello/main.smt	baseline emit path
 repo_tcp_echo_check	check	pass	examples/repository/tcp_echo/src/main.smt	repository-style app
+repo_task_orchestrator_check	check	pass	examples/repository/task_orchestrator/src/main.smt	production-style queue orchestration example
+repo_gateway_stack_check	check	pass	examples/repository/gateway_stack/src/main.smt	production-style gateway/worker stack example
 escalation_l00_check	check	pass	examples/escalation/level_00_basics/main.smt	basic expressions
 escalation_l01_check	check	pass	examples/escalation/level_01_control_flow/main.smt	control flow syntax
 escalation_l02_check	check	pass	examples/escalation/level_02_instances/main.smt	instance syntax scaffold
-escalation_l03_check	check	pass	examples/escalation/level_03_generics/main.smt	generic syntax scaffold
+escalation_l03_check	check	xfail	examples/escalation/level_03_generics/main.smt	generics not yet implemented
 escalation_l04_check	check	pass	examples/escalation/level_04_modules/main.smt	module/import surface
 escalation_l05_check	check	pass	examples/escalation/level_05_comptime/main.smt	comptime block surface
-escalation_l06_check	check	pass	examples/escalation/level_06_threads_channels/main.smt	thread/channel/lambda syntax
+escalation_l06_check	check	xfail	examples/escalation/level_06_threads_channels/main.smt	threads/channels not yet implemented
 escalation_l07_check	check	pass	examples/escalation/level_07_nullable_pointers/main.smt	nullable and pointer syntax

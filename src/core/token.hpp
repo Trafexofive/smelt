@@ -30,6 +30,8 @@ enum TokenType {
     TOK_STAR,
     TOK_SLASH,
     TOK_PERCENT,
+    TOK_PLUS_PLUS,
+    TOK_MINUS_MINUS,
     TOK_EQUAL,
     TOK_BANG,
     TOK_LT,
@@ -40,6 +42,7 @@ enum TokenType {
     TOK_LE,
     TOK_GE,
     TOK_ARROW,
+    TOK_FAT_ARROW,
 
     TOK_KW_IMPORT,
     TOK_KW_MODULE,
@@ -59,7 +62,8 @@ enum TokenType {
     TOK_KW_PRIV,
     TOK_KW_TRUE,
     TOK_KW_FALSE,
-    TOK_KW_NULL
+    TOK_KW_NULL,
+    TOK_UNDERSCORE
 };
 
 struct Token {

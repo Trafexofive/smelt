@@ -1,0 +1,2 @@
+mode=dry-run workers=2 queue=critical
+mode=serve   workers=8 queue=bulk

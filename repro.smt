@@ -1,0 +1,3 @@
+str foo() {
+    return "bar"
+}
