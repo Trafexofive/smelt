@@ -395,8 +395,32 @@ static std::string infer_type_from_expr(Expr* expr) {
                     return obj->name.lexeme;
                 }
             }
+            // Check for module.function call (e.g., string.format_int)
+            if (VariableExpr* obj = dynamic_cast<VariableExpr*>(member->object)) {
+                std::string fname = member->property.lexeme;
+                // String functions return str
+                if (fname == "format_int" || fname == "format_float" ||
+                    fname == "repeat" || fname == "pad_left" || fname == "pad_right" ||
+                    fname == "substr" || fname == "left" || fname == "right" ||
+                    fname == "center" || fname == "trim") {
+                    return "str";
+                }
+            }
         }
-        // Function return type inference - simplified
+        // Function return type inference for known functions
+        if (VariableExpr* v = dynamic_cast<VariableExpr*>(call->callee)) {
+            std::string fname = v->name.lexeme;
+            // String functions return str
+            if (fname == "format_int" || fname == "format_float" ||
+                fname == "repeat" || fname == "pad_left" || fname == "pad_right" ||
+                fname == "substr" || fname == "left" || fname == "right" ||
+                fname == "center" || fname == "trim" ||
+                fname == "smelt_str_format_int" || fname == "smelt_str_format_float" ||
+                fname == "smelt_str_repeat" || fname == "smelt_str_pad_left" ||
+                fname == "smelt_str_pad_right" || fname == "smelt_str_substr") {
+                return "str";
+            }
+        }
         return "int";
     }
 

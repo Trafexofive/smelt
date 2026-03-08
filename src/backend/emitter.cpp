@@ -138,7 +138,18 @@ std::string Emitter::get_expr_type(Expr *expr) {
                 return t;
             }
             // Known runtime string functions return str
-            if (v->name.lexeme == "smelt_str_concat_raw" || v->name.lexeme == "smelt_str_eq_raw") {
+            if (v->name.lexeme == "smelt_str_concat_raw" || v->name.lexeme == "smelt_str_eq_raw" ||
+                v->name.lexeme == "smelt_str_format_int" || v->name.lexeme == "smelt_str_format_float" ||
+                v->name.lexeme == "smelt_str_repeat" || v->name.lexeme == "smelt_str_pad_left" ||
+                v->name.lexeme == "smelt_str_pad_right" || v->name.lexeme == "smelt_str_substr") {
+                return "str";
+            }
+            // Known wrapper string functions return str
+            if (v->name.lexeme == "format_int" || v->name.lexeme == "format_float" ||
+                v->name.lexeme == "repeat" || v->name.lexeme == "pad_left" ||
+                v->name.lexeme == "pad_right" || v->name.lexeme == "substr" ||
+                v->name.lexeme == "left" || v->name.lexeme == "right" ||
+                v->name.lexeme == "center" || v->name.lexeme == "trim") {
                 return "str";
             }
         }
@@ -151,6 +162,14 @@ std::string Emitter::get_expr_type(Expr *expr) {
                 if (t == "f64") return "double";
                 return t;
             }
+            // Check for module.function string functions
+            if (m->property.lexeme == "format_int" || m->property.lexeme == "format_float" ||
+                m->property.lexeme == "repeat" || m->property.lexeme == "pad_left" ||
+                m->property.lexeme == "pad_right" || m->property.lexeme == "substr" ||
+                m->property.lexeme == "left" || m->property.lexeme == "right" ||
+                m->property.lexeme == "center" || m->property.lexeme == "trim") {
+                return "str";
+            }
         }
     }
     // String concatenation returns str
@@ -159,6 +178,14 @@ std::string Emitter::get_expr_type(Expr *expr) {
             std::string lhs = get_expr_type(bin->left);
             std::string rhs = get_expr_type(bin->right);
             if ((lhs == "str" || lhs == "const char*") && (rhs == "str" || rhs == "const char*")) {
+                return "str";
+            }
+        }
+    }
+    // smelt_str_concat_raw returns str
+    if (CallExpr *call = dynamic_cast<CallExpr *>(expr)) {
+        if (VariableExpr *v = dynamic_cast<VariableExpr *>(call->callee)) {
+            if (v->name.lexeme == "smelt_str_concat_raw") {
                 return "str";
             }
         }
@@ -566,6 +593,11 @@ void Emitter::visit_var_decl(VarDecl &node) {
     if (bracket != std::string::npos) {
         array_suffix = type.substr(bracket);
         type = type.substr(0, bracket);
+    }
+
+    // Type inference: if type is empty, infer from initializer
+    if (type.empty() && node.initializer) {
+        type = get_expr_type(node.initializer);
     }
 
     std::string c_type = to_c_type(type);

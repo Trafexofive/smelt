@@ -2,6 +2,7 @@
 #include "smelt_gc.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -87,4 +88,156 @@ int smelt_str_eq_raw(const char* a, const char* b) {
     if (a == b) return 1;
     if (!a || !b) return 0;
     return strcmp(a, b) == 0;
+}
+
+// TUI string utilities
+
+char* smelt_str_format_int(int val) {
+    char* ret = (char*)smelt_gc_alloc(32);
+    if (ret) {
+        snprintf(ret, 32, "%d", val);
+    }
+    return ret;
+}
+
+char* smelt_str_format_float(double val, int precision) {
+    char* ret = (char*)smelt_gc_alloc(64);
+    if (ret) {
+        snprintf(ret, 64, "%.*f", precision, val);
+    }
+    return ret;
+}
+
+char* smelt_str_repeat(const char* s, int count) {
+    if (!s || count <= 0) return smelt_str_concat_raw("", "");
+    size_t len = strlen(s);
+    size_t total = len * count;
+    char* ret = (char*)smelt_gc_alloc(total + 1);
+    if (ret) {
+        size_t i;
+        ret[0] = '\0';
+        for (i = 0; i < (size_t)count; i++) {
+            memcpy(ret + i * len, s, len);
+        }
+        ret[total] = '\0';
+    }
+    return ret;
+}
+
+char* smelt_str_pad_left(const char* s, int width, const char* pad_char) {
+    if (!s) s = "";
+    char pad = (pad_char && pad_char[0]) ? pad_char[0] : ' ';
+    int len = (int)strlen(s);
+    if (len >= width) return smelt_str_concat_raw(s, "");
+    int pad_len = width - len;
+    char* ret = (char*)smelt_gc_alloc(width + 1);
+    if (ret) {
+        int i;
+        for (i = 0; i < pad_len; i++) ret[i] = pad;
+        memcpy(ret + pad_len, s, len);
+        ret[width] = '\0';
+    }
+    return ret;
+}
+
+char* smelt_str_pad_right(const char* s, int width, const char* pad_char) {
+    if (!s) s = "";
+    char pad = (pad_char && pad_char[0]) ? pad_char[0] : ' ';
+    int len = (int)strlen(s);
+    if (len >= width) return smelt_str_concat_raw(s, "");
+    int pad_len = width - len;
+    char* ret = (char*)smelt_gc_alloc(width + 1);
+    if (ret) {
+        int i;
+        memcpy(ret, s, len);
+        for (i = 0; i < pad_len; i++) ret[len + i] = pad;
+        ret[width] = '\0';
+    }
+    return ret;
+}
+
+char* smelt_str_trim(const char* s) {
+    if (!s) return smelt_str_concat_raw("", "");
+    while (*s && isspace((unsigned char)*s)) s++;
+    if (*s == '\0') return smelt_str_concat_raw("", "");
+    const char* end = s + strlen(s) - 1;
+    while (end > s && isspace((unsigned char)*end)) end--;
+    int len = (int)(end - s + 1);
+    char* ret = (char*)smelt_gc_alloc(len + 1);
+    if (ret) {
+        memcpy(ret, s, len);
+        ret[len] = '\0';
+    }
+    return ret;
+}
+
+char* smelt_str_substr(const char* s, int start, int len) {
+    if (!s) return smelt_str_concat_raw("", "");
+    int slen = (int)strlen(s);
+    if (start < 0) start = 0;
+    if (start >= slen) return smelt_str_concat_raw("", "");
+    if (len < 0 || start + len > slen) len = slen - start;
+    char* ret = (char*)smelt_gc_alloc(len + 1);
+    if (ret) {
+        memcpy(ret, s + start, len);
+        ret[len] = '\0';
+    }
+    return ret;
+}
+
+int smelt_str_parse_int(const char* s) {
+    if (!s) return 0;
+    return atoi(s);
+}
+
+double smelt_str_parse_float(const char* s) {
+    if (!s) return 0.0;
+    return atof(s);
+}
+
+char* smelt_str_itoa(int val, char* buf, int buf_size) {
+    if (!buf || buf_size <= 0) return 0;
+    snprintf(buf, buf_size, "%d", val);
+    return buf;
+}
+
+int smelt_str_len(const char* s) {
+    if (!s) return 0;
+    return (int)strlen(s);
+}
+
+int smelt_str_char_at(const char* s, int idx) {
+    if (!s || idx < 0) return 0;
+    int len = (int)strlen(s);
+    if (idx >= len) return 0;
+    return (unsigned char)s[idx];
+}
+
+char* smelt_str_join(const char** parts, int count, const char* sep) {
+    if (!parts || count <= 0) return smelt_str_concat_raw("", "");
+    if (!sep) sep = "";
+    int i;
+    size_t total = 0;
+    size_t sep_len = strlen(sep);
+    for (i = 0; i < count; i++) {
+        if (parts[i]) total += strlen(parts[i]);
+    }
+    if (count > 1) total += sep_len * (count - 1);
+    char* ret = (char*)smelt_gc_alloc(total + 1);
+    if (ret) {
+        size_t pos = 0;
+        for (i = 0; i < count; i++) {
+            if (i > 0) {
+                memcpy(ret + pos, sep, sep_len);
+                pos += sep_len;
+            }
+            if (parts[i]) {
+                size_t len = strlen(parts[i]);
+                memcpy(ret + pos, parts[i], len);
+                pos += len;
+            }
+        }
+        ret[pos] = '\0';
+    }
+    return ret;
 }

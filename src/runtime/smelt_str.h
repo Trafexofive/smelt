@@ -22,6 +22,21 @@ smelt_str smelt_str_lower(const smelt_str* s);
 char* smelt_str_concat_raw(const char* a, const char* b);
 int smelt_str_eq_raw(const char* a, const char* b);
 
+// TUI string utilities
+char* smelt_str_format_int(int val);
+char* smelt_str_format_float(double val, int precision);
+char* smelt_str_repeat(const char* s, int count);
+char* smelt_str_pad_left(const char* s, int width, const char* pad_char);
+char* smelt_str_pad_right(const char* s, int width, const char* pad_char);
+char* smelt_str_trim(const char* s);
+char* smelt_str_substr(const char* s, int start, int len);
+int smelt_str_parse_int(const char* s);
+double smelt_str_parse_float(const char* s);
+char* smelt_str_itoa(int val, char* buf, int buf_size);
+int smelt_str_len(const char* s);
+int smelt_str_char_at(const char* s, int idx);
+char* smelt_str_join(const char** parts, int count, const char* sep);
+
 #ifdef __cplusplus
 }
 #endif
