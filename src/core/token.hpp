@@ -68,6 +68,7 @@ enum TokenType {
     TOK_KW_TRUE,
     TOK_KW_FALSE,
     TOK_KW_NULL,
+    TOK_KW_FN,
     TOK_UNDERSCORE
 };
 

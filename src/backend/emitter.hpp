@@ -48,7 +48,7 @@ private:
     void indent();
     std::string to_c_type(const std::string& type_name);
     std::string get_expr_type(Expr* expr);
-    
+
     ErrorReporter& errors_;
     std::ofstream out_;
     int indent_level_;
@@ -61,6 +61,10 @@ private:
     bool has_args_;
     std::set<std::string> args_field_names_;
     std::map<std::string, std::string> args_field_types_;
+
+    // Track function return type for struct returns
+    std::string current_return_type_;
+    bool returns_instance_;
 };
 
 } // namespace smelt

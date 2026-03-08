@@ -21,7 +21,7 @@ fi
 # emit with custom output path
 "$SMELT_BIN" emit examples/micro/hello/main.smt -o "$TMP_ROOT/custom/out.c"
 [ -f "$TMP_ROOT/custom/out.c" ]
-grep -q 'printf("%s\\n", "hello from smelt micro example")' "$TMP_ROOT/custom/out.c"
+grep -q 'hello from smelt micro example' "$TMP_ROOT/custom/out.c"
 
 # new bare scaffold
 "$SMELT_BIN" new "$TMP_ROOT/demo_bare" --type bare

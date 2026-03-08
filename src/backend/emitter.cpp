@@ -5,7 +5,8 @@
 namespace smelt {
 
 Emitter::Emitter(ErrorReporter &errors)
-    : errors_(errors), indent_level_(0), in_main_(false), has_args_(false) {
+    : errors_(errors), indent_level_(0), in_main_(false), has_args_(false),
+      current_return_type_(""), returns_instance_(false) {
 }
 
 bool Emitter::emit_c(ProgramNode *program, const std::string &out_path,
@@ -212,6 +213,7 @@ void Emitter::visit_program(ProgramNode &node) {
     out_ << "#include <stdlib.h>\n";
     out_ << "#include <string.h>\n";
     out_ << "#include \"smelt_str.h\"\n";
+    out_ << "#include \"smelt_gc.h\"\n";
 
     // First pass: emit extern blocks (they contain #include directives)
     for (size_t i = 0; i < node.statements.size(); ++i) {
@@ -271,6 +273,8 @@ void Emitter::visit_program(ProgramNode &node) {
             out_ << "int main(int argc, char** argv) {\n";
             indent_level_++;
             indent();
+            out_ << "smelt_gc_init();\n";
+            indent();
             out_ << "Args args = parse_args(argc, argv);\n";
 
             in_main_ = true;
@@ -297,18 +301,39 @@ void Emitter::visit_program(ProgramNode &node) {
             }
             if (!has_return) {
                 indent();
+                out_ << "smelt_gc_free_all();\n";
+                indent();
                 out_ << "return 0;\n";
             }
             indent_level_--;
             out_ << "}\n";
         } else if (main_func) {
-            // Emit main function as-is
-            main_func->accept(*this);
-            out_ << "\n";
+            // main_func exists but no args - emit normally with GC wrapper
+            // First emit GC init
+            out_ << "int main(int argc, char** argv) {\n";
+            indent_level_++;
+            indent();
+            out_ << "smelt_gc_init();\n";
+            indent();
+            out_ << "(void)argc; (void)argv;\n";
+
+            // Emit main function body directly (not the signature)
+            in_main_ = true;
+            if (main_func->body) {
+                for (size_t i = 0; i < main_func->body->statements.size(); ++i) {
+                    main_func->body->statements[i]->accept(*this);
+                }
+            }
+            in_main_ = false;
+
+            indent_level_--;
+            out_ << "}\n";
         } else {
             // Emit wrapper for top-level statements
             out_ << "int main(int argc, char** argv) {\n";
             indent_level_++;
+            indent();
+            out_ << "smelt_gc_init();\n";
             indent();
             out_ << "(void)argc; (void)argv;\n";
 
@@ -318,8 +343,15 @@ void Emitter::visit_program(ProgramNode &node) {
             }
             in_main_ = false;
 
-            indent();
-            out_ << "return 0;\n";
+            // Only emit cleanup and return if last statement wasn't a return
+            bool has_return = !main_stmts.empty() &&
+                dynamic_cast<ReturnStmt*>(main_stmts.back()) != NULL;
+            if (!has_return) {
+                indent();
+                out_ << "smelt_gc_free_all();\n";
+                indent();
+                out_ << "return 0;\n";
+            }
             indent_level_--;
             out_ << "}\n";
         }
@@ -661,13 +693,27 @@ void Emitter::visit_expr_stmt(ExprStmt &node) {
 }
 
 void Emitter::visit_return_stmt(ReturnStmt &node) {
-    indent();
-    out_ << "return";
-    if (node.value) {
-        out_ << " ";
-        node.value->accept(*this);
+    // Emit GC cleanup before return in main function
+    if (in_main_) {
+        indent();
+        out_ << "smelt_gc_free_all();\n";
     }
-    out_ << ";\n";
+
+    indent();
+    if (returns_instance_ && node.value) {
+        // For instance returns, assign to out parameter
+        out_ << "*__out = ";
+        node.value->accept(*this);
+        out_ << ";\n";
+        indent();
+        out_ << "return;\n";
+    } else if (node.value) {
+        out_ << "return ";
+        node.value->accept(*this);
+        out_ << ";\n";
+    } else {
+        out_ << "return;\n";
+    }
 }
 
 void Emitter::visit_var_decl(VarDecl &node) {
@@ -892,7 +938,17 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
             }
 
             std::string ret = to_c_type(fd->return_type);
+
+            // Check if return type is an instance type - need to use out parameter
+            bool returns_instance = instance_types_.count(fd->return_type) > 0;
+
             out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
+
+            // Add out parameter for instance returns
+            if (returns_instance) {
+                out_ << node.name.lexeme + "* __out, ";
+            }
+
             for (size_t j = 0; j < fd->params.size(); ++j) {
                 if (j > 0) out_ << ", ";
                 std::string ptype = to_c_type(fd->params[j].type_name);
@@ -918,7 +974,12 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
                         var_types_[fd->params[j].name.lexeme] = node.name.lexeme + "*";
                     }
                 }
+                // Set flag for return statement handling
+                returns_instance_ = returns_instance;
+                current_return_type_ = fd->return_type;
                 fd->body->accept(*this);
+                returns_instance_ = false;
+                current_return_type_ = "";
             } else {
                 out_ << ";\n";
             }
