@@ -37,6 +37,8 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return "int";
     if (type_name == "float" || type_name == "f64")
         return "double";
+    if (type_name == "f32")
+        return "float";
     if (type_name == "str")
         return "const char*";
     if (type_name == "bool")
@@ -111,12 +113,23 @@ std::string Emitter::get_expr_type(Expr *expr) {
     }
     if (CallExpr *call = dynamic_cast<CallExpr *>(expr)) {
         if (VariableExpr *v = dynamic_cast<VariableExpr *>(call->callee)) {
-            if (func_types_.count(v->name.lexeme))
-                return func_types_[v->name.lexeme];
+            if (func_types_.count(v->name.lexeme)) {
+                std::string t = func_types_[v->name.lexeme];
+                // Normalize type names for proper format specifier detection
+                if (t == "f32") return "float";
+                if (t == "f64") return "double";
+                return t;
+            }
         }
         if (MemberExpr* m = dynamic_cast<MemberExpr*>(call->callee)) {
             std::string full_name = get_expr_type(m->object) + "_" + m->property.lexeme;
-            if (func_types_.count(full_name)) return func_types_[full_name];
+            if (func_types_.count(full_name)) {
+                std::string t = func_types_[full_name];
+                // Normalize type names for proper format specifier detection
+                if (t == "f32") return "float";
+                if (t == "f64") return "double";
+                return t;
+            }
         }
     }
     if (MemberExpr* m = dynamic_cast<MemberExpr*>(expr)) {
@@ -648,6 +661,14 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
 
     for (size_t i = 0; i < node.members.size(); ++i) {
         if (FuncDecl* fd = dynamic_cast<FuncDecl*>(node.members[i])) {
+            // Skip constructor functions - they are emitted as struct initializers
+            if (fd->name.lexeme == "new") {
+                continue;
+            }
+            // Register method return type for type inference
+            std::string method_key = node.name.lexeme + "_" + fd->name.lexeme;
+            func_types_[method_key] = fd->return_type;
+
             std::string ret = to_c_type(fd->return_type);
             out_ << ret << " " << node.name.lexeme << "_" << fd->name.lexeme << "(";
             for (size_t j = 0; j < fd->params.size(); ++j) {
