@@ -49,8 +49,8 @@ else
         [ -d "$repo_dir" ] || continue
         # Skip examples that require advanced features not yet implemented in MVP
         case "$repo_dir" in
-            */cli_toolkit|*/gateway_stack|*/http_quickstart|*/stdlib_qol|*/task_orchestrator|*/tcp_echo|*/tui_ncurses_demo)
-                echo "[skip] $repo_dir (requires module prefix resolution)"
+            */gateway_stack|*/http_quickstart|*/stdlib_qol|*/task_orchestrator|*/tui_ncurses_demo)
+                echo "[skip] $repo_dir (requires post-MVP features)"
                 continue
                 ;;
         esac
