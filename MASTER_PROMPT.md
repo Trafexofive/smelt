@@ -1,9 +1,49 @@
-# Smelt Language Compiler - Master Context Prompt
+# Smelt Language Compiler - Master Context
 
 ## Project Overview
-**Smelt** is a statically typed, GC-managed language that transpiles to clean readable C. Written in C++98, it compiles with `-std=c++98`.
+**Smelt** is a statically typed, GC-managed language that transpiles to clean readable C. Written in C++98, compiles with `-std=c++98`.
 
 **Current Version:** MVP v0.1
+
+**Repository:** github.com:Trafexofive/smelt
+
+---
+
+## User Preferences & Working Style
+
+### Communication
+- **Direct and concise** - No fluff, no excuses, no lengthy explanations unless asked
+- **Show, don't tell** - Demonstrate with working code, not descriptions
+- **Test before reporting** - Never claim something works without actually running it
+- **Own mistakes immediately** - If something is wrong, acknowledge it and fix it
+
+### Code Quality Expectations
+- **Test everything** - If you build it, run it. If you change it, re-test it
+- **No placeholder code** - Don't leave `// TODO` or stub implementations without flagging them
+- **Clean commits** - Each commit should be functional and tested
+- **Audit-ready code** - User reads and audits all code carefully
+
+### Workflow Preferences
+- **Automation first** - If a task is repeated twice, automate it
+- **Fast feedback loops** - Quick tests, fast builds, immediate validation
+- **Docker environment** - No local venvs or environment pollution
+- **English output** - All tool output and comments in English
+
+### Agent Behavior Guidelines
+1. **Test before claiming success** - Run the actual command, don't just check exit codes
+2. **Prefer working minimal over perfect incomplete** - Ship working code
+3. **Anticipate next steps** - If fixing a bug, add a test. If adding a feature, add docs
+4. **Respect the user's time** - They audit everything, so make it worth their time
+5. **No surprises** - Flag breaking changes, incompatibilities, or known issues upfront
+
+### Pet Peeves (Avoid These)
+- ❌ "It compiles" without running it
+- ❌ Long explanations when code would suffice
+- ❌ Leaving broken examples in the tree
+- ❌ Adding features without tests
+- ❌ Making assumptions about what "should work"
+
+---
 
 ## Core Features (IMPLEMENTED)
 
@@ -45,6 +85,8 @@
 - `.smelt.yml` for project metadata (name, entry, build, cc, cflags)
 - Caching with `.smeltcache/` for faster rebuilds
 
+---
+
 ## Architecture
 
 ```
@@ -61,41 +103,85 @@ examples/       # Example programs
 tests/          # Test suite
 ```
 
-## Build & Test
+---
+
+## Makefile Quick Reference
 
 ```bash
+# Build
 make                    # Build compiler
+make debug              # Build with debug symbols
+
+# Test
 make test               # Run all tests
-make test-smoke         # Quick smoke tests
-make test-pipeline      # Suite-driven tests (13/13 passing)
+make test-smoke         # Quick smoke tests (5s)
+make test-pipeline      # Suite-driven tests
 make test-runtime       # Runtime library tests
-./build/smelt run examples/pomodoro/main.smt  # Run Pomodoro TUI
-./build/smelt run examples/raylib_hello/main.smt  # Run raylib demo
+make test-quick         # Smoke + pipeline only
+
+# Run examples
+make run-example EXAMPLE=examples/pomodoro/main.smt
+make run-raylib         # Run raylib demo
+make run-pomodoro       # Run pomodoro TUI
+
+# Bindings
+make bind HEADER=/usr/include/some_lib.h OUT=std/some_lib.smt
+
+# Cleanup
+make clean              # Remove build artifacts
+make cache-clean        # Remove .smeltcache
+make purge              # clean + cache-clean + remove binaries
+
+# Development
+make watch              # Auto-rebuild on source changes (requires fswatch)
+make check-all          # Check all .smt files in examples/
+make emit-all           # Emit all .smt files to /tmp/
+make stats              # Show code statistics
+
+# Documentation
+make docs               # Generate documentation
+make readme             # Regenerate README from templates
 ```
+
+---
 
 ## Key Files
 
-- `src/frontend/parser.cpp` - Parser with scope tracking for variables
-- `src/backend/emitter.cpp` - C code generator
-- `src/cli/commands.cpp` - `smelt bind` implementation
-- `src/cli/pipeline.cpp` - Build pipeline with auto-linking
-- `std/raylib.smt` - Auto-generated raylib bindings
-- `std/ncurses.smt` - Auto-generated ncurses bindings
-- `examples/pomodoro/main.smt` - Working TUI example
+| File | Purpose |
+|------|---------|
+| `src/frontend/parser.cpp` | Parser with scope tracking |
+| `src/backend/emitter.cpp` | C code generator |
+| `src/cli/commands.cpp` | `smelt bind` implementation |
+| `src/cli/pipeline.cpp` | Build pipeline with auto-linking |
+| `std/raylib.smt` | Auto-generated raylib bindings |
+| `std/ncurses.smt` | Auto-generated ncurses bindings |
+| `examples/pomodoro/main.smt` | Working TUI example |
+| `tests/pipeline/suites/current.tsv` | Test definitions |
+
+---
+
+## Test Status
+
+| Test Suite | Status |
+|------------|--------|
+| Pipeline (13 cases) | ✅ 13/13 passing |
+| Smoke tests | ✅ Passing |
+| CLI tests | ✅ Passing |
+| Runtime tests | ✅ Passing |
+| Cache tests | ✅ Passing |
+| Dogfood tests | ✅ Passing |
+| Repository examples | ⚠️ 7 skipped (need module prefix resolution) |
+
+---
 
 ## Known Limitations (Post-MVP)
 
-- Generics (`Box<T>`, `fn<T>()`) - syntax parsed, not implemented
-- Thread/channel runtime bindings need language-level syntax
-- Some complex C macros in headers may not parse correctly
+- **Generics** (`Box<T>`, `fn<T>()`) - syntax parsed, not implemented
+- **Thread/channel runtime bindings** - need language-level syntax
+- **Module prefix resolution** - `chat.server.run()` fails at emit (check works)
+- **Complex C macros** in headers may not parse correctly
 
-## Test Status
-- ✅ 13/13 pipeline tests passing
-- ✅ Smoke tests passing
-- ✅ CLI tests passing
-- ✅ Runtime tests passing
-- ✅ Cache tests passing
-- ✅ Dogfood tests passing
+---
 
 ## Example: Pomodoro TUI
 
@@ -126,13 +212,16 @@ int main() {
         draw_screen(ncurses.stdscr, total_secs / 60, total_secs % 60, work_mode)
         int ch = ncurses.wgetch(ncurses.stdscr)
         if ch == 113 { break }  // 'q'
-        // ... handle input
     }
     
     ncurses.endwin()
     return 0
 }
 ```
+
+**Run:** `make run-pomodoro`
+
+---
 
 ## Example: C Library Binding
 
@@ -151,6 +240,10 @@ extern "raylib.h" {
     void* stdscr  // Variable declaration support
 }
 ```
+
+**Generate:** `make bind HEADER=/usr/include/raylib.h OUT=std/raylib.smt`
+
+---
 
 ## Usage Patterns
 
@@ -188,6 +281,8 @@ f32 ratio = 3.14
 bool flag = true
 ```
 
+---
+
 ## Development Notes
 
 - Compiler is C++98 compliant
@@ -195,3 +290,37 @@ bool flag = true
 - Auto-binding parses C headers and generates Smelt extern blocks
 - Build pipeline auto-detects ncurses/raylib and links appropriate libraries
 - Scope tracking prevents variable redeclaration in nested blocks
+
+---
+
+## Quick Start for New Sessions
+
+1. **Build:** `make`
+2. **Test:** `make test-quick`
+3. **Run example:** `make run-pomodoro`
+4. **Generate bindings:** `make bind HEADER=/usr/include/your_lib.h`
+
+---
+
+## Git Workflow
+
+```bash
+git add -A && git commit -m "Concise description of change" && git push
+```
+
+Commit messages should be:
+- Present tense ("Add feature" not "Added feature")
+- Under 50 characters for subject line
+- Include body with details if needed
+
+---
+
+## Contact & Context
+
+This document serves as the single source of truth for continuing work on Smelt. When starting a new session, load this context to understand:
+- What's implemented
+- What's broken
+- How to work effectively with the user
+- What automation is available
+
+**Last updated:** After MVP v0.1 push (commit aabaa31 + c7f4f03)
