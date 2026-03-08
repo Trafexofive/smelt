@@ -326,6 +326,38 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
     std::string lhs_type = get_expr_type(node.left);
     std::string rhs_type = get_expr_type(node.right);
 
+    // Check for operator overloading: if LHS is an instance, look for overloaded operator
+    if (instance_types_.count(lhs_type)) {
+        std::string op_name = node.op.lexeme;
+        std::string safe_op = op_name;
+        // Convert operator symbol to safe function name
+        if (op_name == "+") safe_op = "add";
+        else if (op_name == "-") safe_op = "sub";
+        else if (op_name == "*") safe_op = "mul";
+        else if (op_name == "/") safe_op = "div";
+        else if (op_name == "==") safe_op = "eq";
+        else if (op_name == "!=") safe_op = "neq";
+        else if (op_name == "<") safe_op = "lt";
+        else if (op_name == ">") safe_op = "gt";
+        else if (op_name == "<=") safe_op = "le";
+        else if (op_name == ">=") safe_op = "ge";
+
+        std::string method_key = lhs_type + "_" + safe_op;
+        if (func_types_.count(method_key)) {
+            // Emit as overloaded operator call: Type_op(&lhs, rhs)
+            out_ << lhs_type << "_" << safe_op << "(&";
+            node.left->accept(*this);
+            out_ << ", ";
+            // Pass RHS by pointer if it's an instance
+            if (instance_types_.count(rhs_type)) {
+                out_ << "&";
+            }
+            node.right->accept(*this);
+            out_ << ")";
+            return;
+        }
+    }
+
     if (node.op.type == TOK_PLUS &&
         (lhs_type == "str" || lhs_type == "const char*") &&
         (rhs_type == "str" || rhs_type == "const char*")) {
@@ -715,12 +747,33 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
             if (fd->name.lexeme == "new") {
                 continue;
             }
-            // Register method return type for type inference
-            std::string method_key = node.name.lexeme + "_" + fd->name.lexeme;
+
+            // Convert operator symbols to valid C function names
+            std::string safe_name = fd->name.lexeme;
+            bool is_operator = false;
+            if (safe_name == "+") { safe_name = "add"; is_operator = true; }
+            else if (safe_name == "-") { safe_name = "sub"; is_operator = true; }
+            else if (safe_name == "*") { safe_name = "mul"; is_operator = true; }
+            else if (safe_name == "/") { safe_name = "div"; is_operator = true; }
+            else if (safe_name == "==") { safe_name = "eq"; is_operator = true; }
+            else if (safe_name == "!=") { safe_name = "neq"; is_operator = true; }
+            else if (safe_name == "<") { safe_name = "lt"; is_operator = true; }
+            else if (safe_name == ">") { safe_name = "gt"; is_operator = true; }
+            else if (safe_name == "<=") { safe_name = "le"; is_operator = true; }
+            else if (safe_name == ">=") { safe_name = "ge"; is_operator = true; }
+
+            // Register method for type inference and operator overloading
+            std::string method_key = node.name.lexeme + "_" + safe_name;
             func_types_[method_key] = fd->return_type;
 
+            // Also register with operator symbol for lookup during binary expression emission
+            if (is_operator) {
+                std::string op_key = node.name.lexeme + "_" + fd->name.lexeme;
+                func_types_[op_key] = fd->return_type;
+            }
+
             std::string ret = to_c_type(fd->return_type);
-            out_ << ret << " " << node.name.lexeme << "_" << fd->name.lexeme << "(";
+            out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
             for (size_t j = 0; j < fd->params.size(); ++j) {
                 if (j > 0) out_ << ", ";
                 std::string ptype = to_c_type(fd->params[j].type_name);

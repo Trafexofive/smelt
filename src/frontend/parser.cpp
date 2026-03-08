@@ -261,22 +261,44 @@ StatementNode* Parser::parse_member_decl() {
 
     if (is_type_start()) {
         int save = pos_;
+
         std::string type_name = parse_type();
-        
-        if (check(TOK_IDENT)) {
-            Token name = advance();
-            if (check(TOK_LPAREN)) {
-                return parse_func_decl_after_type_and_name(name, type_name, true);
-            }
-            // Just declaration
-            if (match(TOK_SEMICOLON)) {
-                // optional semi
-            }
-            return new VarDecl(name, type_name, NULL);
+
+        // Check for operator method AFTER parsing type
+        // Operators: + - * / % == != < > <= >=
+        Token name;
+        bool is_op = false;
+        TokenType op_type = peek().type;
+        if (op_type == TOK_PLUS || op_type == TOK_MINUS || op_type == TOK_SLASH ||
+            op_type == TOK_PERCENT || op_type == TOK_EQEQ || op_type == TOK_NEQ ||
+            op_type == TOK_LT || op_type == TOK_GT || op_type == TOK_LE || op_type == TOK_GE) {
+            is_op = true;
+            advance(); // consume the operator
+            name = previous();
+        } else if (op_type == TOK_STAR && check_next(TOK_LPAREN)) {
+            // Special case: * could be operator or pointer suffix
+            is_op = true;
+            advance(); // consume the STAR
+            name = previous();
+        } else if (check(TOK_IDENT)) {
+            name = advance();
+        } else {
+            // Not a valid member declaration, restore and skip
+            pos_ = save;
+            goto fallback;
         }
-        pos_ = save;
+
+        if (check(TOK_LPAREN)) {
+            return parse_func_decl_after_type_and_name(name, type_name, true);
+        }
+        // Just declaration (variable)
+        if (match(TOK_SEMICOLON)) {
+            // optional semi
+        }
+        return new VarDecl(name, type_name, NULL);
     }
 
+fallback:
     // fallback skip
     while (!at_end() && !check(TOK_SEMICOLON) && !check(TOK_LBRACE) && !check(TOK_RBRACE)) advance();
     if (match(TOK_LBRACE)) {
