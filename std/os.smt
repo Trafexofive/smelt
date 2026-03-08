@@ -2,7 +2,7 @@ module os
 
 // ============================================================================
 // Smelt Standard Library - OS Module
-// Operating system utilities: time, process info
+// Operating system utilities
 // ============================================================================
 
 extern "time.h" {
@@ -15,7 +15,7 @@ extern "unistd.h" {
     str getlogin()
 }
 
-// Get current Unix timestamp (seconds since epoch)
+// Get current Unix timestamp
 int timestamp() {
     return time(null)
 }
