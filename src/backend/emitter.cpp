@@ -544,6 +544,57 @@ void Emitter::visit_call_expr(CallExpr &node) {
             Expr *arg = node.args[0];
             std::string type = get_expr_type(arg);
 
+            // Check if it's a string literal with interpolation {var}
+            if (LiteralExpr *lit = dynamic_cast<LiteralExpr *>(arg)) {
+                if (lit->value.type == TOK_STRING) {
+                    // Parse string for {var} patterns and build printf format
+                    std::string str = lit->value.lexeme;
+                    std::string format = "";
+                    std::string args = "";
+                    bool has_args = false;
+
+                    size_t i = 0;
+                    while (i < str.size()) {
+                        if (i + 1 < str.size() && str[i] == '{' && str[i+1] != '{') {
+                            // Find closing }
+                            size_t end = str.find('}', i);
+                            if (end != std::string::npos) {
+                                std::string var_name = str.substr(i + 1, end - i - 1);
+                                // Determine format specifier based on variable name
+                                // For now, use %d for common loop vars, %s for others
+                                if (var_name == "i" || var_name == "j" || var_name == "k" ||
+                                    var_name == "n" || var_name == "x" || var_name == "y" ||
+                                    var_name == "count" || var_name == "len" || var_name == "port") {
+                                    format = format + "%d";
+                                } else if (var_name == "f" || var_name == "ratio" || var_name == "value") {
+                                    format = format + "%f";
+                                } else {
+                                    format = format + "%s";
+                                }
+                                if (has_args) args = args + ", ";
+                                args = args + var_name;
+                                has_args = true;
+                                i = end + 1;
+                                continue;
+                            }
+                        }
+                        // Escape special chars
+                        if (str[i] == '"' || str[i] == '\\') {
+                            format = format + "\\";
+                        }
+                        format = format + str[i];
+                        i++;
+                    }
+
+                    if (has_args) {
+                        out_ << "printf(\"" << format << "\\n\", " << args << ")";
+                    } else {
+                        out_ << "printf(\"" << format << "\\n\")";
+                    }
+                    return;
+                }
+            }
+
             if (type == "str" || type == "const char*") {
                 out_ << "printf(\"%s\\n\", ";
                 arg->accept(*this);
