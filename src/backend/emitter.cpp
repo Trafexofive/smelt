@@ -326,9 +326,36 @@ void Emitter::visit_program(ProgramNode &node) {
     }
 }
 
+// Escape string for C output
+static std::string escape_for_c(const std::string& s) {
+    std::string result;
+    for (size_t i = 0; i < s.size(); i++) {
+        char c = s[i];
+        switch (c) {
+            case '\n': result += "\\n"; break;
+            case '\t': result += "\\t"; break;
+            case '\r': result += "\\r"; break;
+            case '\b': result += "\\b"; break;
+            case '\0': result += "\\0"; break;
+            case '\\': result += "\\\\"; break;
+            case '"': result += "\\\""; break;
+            default:
+                if (c >= 32 && c < 127) {
+                    result += c;
+                } else {
+                    // Hex escape for non-printable characters
+                    char buf[8];
+                    snprintf(buf, sizeof(buf), "\\x%02X", (unsigned char)c);
+                    result += buf;
+                }
+        }
+    }
+    return result;
+}
+
 void Emitter::visit_literal_expr(LiteralExpr &node) {
     if (node.value.type == TOK_STRING) {
-        out_ << "\"" << node.value.lexeme << "\"";
+        out_ << "\"" << escape_for_c(node.value.lexeme) << "\"";
     } else if (node.value.type == TOK_KW_TRUE) {
         out_ << "1";
     } else if (node.value.type == TOK_KW_FALSE) {

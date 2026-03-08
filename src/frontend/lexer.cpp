@@ -153,15 +153,53 @@ std::vector<Token> Lexer::tokenize() {
         }
 
         if (c == '"') {
+            // c is already consumed (the opening quote)
             std::string text;
             bool closed = false;
             while (!at_end()) {
-                char p = advance();
-                if (p == '"') {
+                char p = peek(0);
+                if (p == '\\') {
+                    advance();  // consume backslash
+                    // Handle escape sequences
+                    if (!at_end()) {
+                        char esc = advance();
+                        switch (esc) {
+                            case 'n': text.push_back('\n'); break;
+                            case 't': text.push_back('\t'); break;
+                            case 'r': text.push_back('\r'); break;
+                            case '\\': text.push_back('\\'); break;
+                            case '"': text.push_back('"'); break;
+                            case '/': text.push_back('/'); break;
+                            case 'b': text.push_back('\b'); break;
+                            case '0': text.push_back('\0'); break;
+                            case 'x': {
+                                // Hex escape: \xNN
+                                if (!at_end()) {
+                                    char h1 = advance();
+                                    char h2 = 0;
+                                    if (!at_end() && ((h2 = peek(0)) >= '0' && h2 <= '9' || (h2 >= 'a' && h2 <= 'f') || (h2 >= 'A' && h2 <= 'F'))) {
+                                        advance();
+                                        int v1 = (h1 >= '0' && h1 <= '9') ? (h1 - '0') : ((h1 >= 'a' && h1 <= 'f') ? (h1 - 'a' + 10) : (h1 - 'A' + 10));
+                                        int v2 = (h2 >= '0' && h2 <= '9') ? (h2 - '0') : ((h2 >= 'a' && h2 <= 'f') ? (h2 - 'a' + 10) : (h2 - 'A' + 10));
+                                        text.push_back((char)(v1 * 16 + v2));
+                                    } else {
+                                        errors_.error(file_name_, start_line, start_col, "invalid hex escape");
+                                    }
+                                }
+                                break;
+                            }
+                            default:
+                                errors_.error(file_name_, start_line, start_col, "invalid escape sequence");
+                                text.push_back(esc);
+                        }
+                    }
+                } else if (p == '"') {
+                    advance();  // consume closing quote
                     closed = true;
                     break;
+                } else {
+                    text.push_back(advance());
                 }
-                text.push_back(p);
             }
             if (!closed) {
                 errors_.error(file_name_, start_line, start_col, "unterminated string literal");
