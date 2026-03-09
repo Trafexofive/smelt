@@ -266,8 +266,8 @@ void Emitter::visit_program(ProgramNode &node) {
         StatementNode *stmt = node.statements[i];
         if (ImportDecl *imp = dynamic_cast<ImportDecl *>(stmt)) {
             imported_modules_.insert(imp->path);
-        } else if (ExternBlock *ext = dynamic_cast<ExternBlock *>(stmt)) {
-            // Already emitted above
+        } else if (stmt && dynamic_cast<ExternBlock *>(stmt)) {
+            // Already emitted above, skip
         } else if (ConstDecl *cd = dynamic_cast<ConstDecl *>(stmt)) {
             globals.push_back(cd);
         } else if (FuncDecl *fd = dynamic_cast<FuncDecl *>(stmt)) {
