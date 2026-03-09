@@ -949,36 +949,19 @@ void Emitter::visit_return_stmt(ReturnStmt &node) {
 
     indent();
     if (returns_instance_ && node.value) {
-        // For instance returns, emit member assignments directly
-        // The value should be a constructor call like Vec2.new(x, y)
-        // We need to extract args and emit: __result.x = x; __result.y = y;
-        // For now, handle this by emitting the compound literal but to individual members
-        // This is a workaround for C compiler issues with compound literal assignment
-        // Parse the value expression and emit member assignments
-        out_ << "__result.x = ";
-        // Extract first arg from the constructor call
-        if (CallExpr* call = dynamic_cast<CallExpr*>(node.value)) {
-            if (call->args.size() > 0) {
-                call->args[0]->accept(*this);
+        // For instance returns, emit assignment to __out
+        // Check if returning self (pointer) or a value
+        if (VariableExpr* var = dynamic_cast<VariableExpr*>(node.value)) {
+            if (var->name.lexeme == "self") {
+                out_ << "*__out = *self;\n";
             } else {
-                out_ << "0";
+                out_ << "*__out = " << var->name.lexeme << ";\n";
             }
         } else {
+            out_ << "*__out = ";
             node.value->accept(*this);
+            out_ << ";\n";
         }
-        out_ << ";\n";
-        indent();
-        out_ << "__result.y = ";
-        if (CallExpr* call = dynamic_cast<CallExpr*>(node.value)) {
-            if (call->args.size() > 1) {
-                call->args[1]->accept(*this);
-            } else {
-                out_ << "0";
-            }
-        } else {
-            node.value->accept(*this);
-        }
-        out_ << ";\n";
     } else if (node.value) {
         out_ << "return ";
         node.value->accept(*this);
@@ -1260,21 +1243,13 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
                 out_ << "{\n";
                 indent_level_++;
                 // For instance returns, emit local temp variable
-                if (returns_instance) {
-                    indent();
-                    out_ << node.name.lexeme << " __result = {0};\n";
-                }
-                // Set flag for return statement handling
+                // For instance returns, we use out-parameter pattern
+                // The return statement handles assignment to __out
                 returns_instance_ = returns_instance;
                 fd->body->accept(*this);
-                returns_instance_ = false;
-                // Emit final assignment for instance returns - use direct member assignment
-                if (returns_instance) {
-                    indent();
-                    out_ << "*__out = __result;\n";
-                }
                 indent_level_--;
                 out_ << "}\n";
+                returns_instance_ = false;
             } else {
                 out_ << ";\n";
             }
