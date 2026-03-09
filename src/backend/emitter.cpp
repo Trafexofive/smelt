@@ -35,6 +35,9 @@ void Emitter::indent() {
 }
 
 std::string Emitter::to_c_type(const std::string &type_name) {
+    // Debug output
+    // std::cerr << "to_c_type: " << type_name << std::endl;
+
     if (type_name == "int" || type_name == "i32")
         return "int";
     if (type_name == "float" || type_name == "f64")
@@ -70,6 +73,12 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return to_c_type(base) + "*";
     }
 
+    // Handle dynamic arrays: T[] - MUST come before fixed array check
+    if (type_name.size() >= 2 && type_name.substr(type_name.size()-2) == "[]") {
+        std::string base = type_name.substr(0, type_name.size() - 2);
+        return to_c_type(base) + "*"; // Use pointer for dynamic array
+    }
+
     // Handle fixed arrays: T[N]
     if (type_name.find('[') != std::string::npos && type_name.find(']') != std::string::npos) {
         size_t bracket = type_name.find('[');
@@ -78,14 +87,8 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return to_c_type(base) + suffix;
     }
 
-    // Handle dynamic arrays: T[]
-    if (type_name.size() > 2 && type_name.substr(type_name.size()-2) == "[]") {
-        std::string base = type_name.substr(0, type_name.size() - 2);
-        return to_c_type(base) + "*"; // Use pointer for dynamic array
-    }
-
     // Handle map types: map_K_V
-    if (type_name.substr(0, 4) == "map_") {
+    if (type_name.size() > 4 && type_name.substr(0, 4) == "map_") {
         return "void*"; // MVP: use void pointer, runtime handles it
     }
 
@@ -94,6 +97,7 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return type_name;
     }
 
+    // Fallback: return as-is (might be a custom type)
     return type_name;
 }
 
