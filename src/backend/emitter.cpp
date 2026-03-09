@@ -88,7 +88,7 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return "void*"; // MVP: use void pointer, runtime handles it
     }
 
-    // Handle instance types
+    // Handle instance types - return the type name as-is (it's a struct)
     if (instance_types_.count(type_name)) {
         return type_name;
     }
@@ -203,7 +203,12 @@ std::string Emitter::get_expr_type(Expr *expr) {
                 return args_field_types_[m->property.lexeme];
             }
         }
-        // Field access? Return int for MVP
+        // Field access - check var_types_ for "Instance.field" pattern
+        std::string obj_type = get_expr_type(m->object);
+        std::string field_key = obj_type + "." + m->property.lexeme;
+        if (var_types_.count(field_key)) {
+            return var_types_[field_key];
+        }
         return "int";
     }
     return "int";
@@ -1078,6 +1083,14 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
     indent_level_--;
     indent(); out_ << "} " << node.name.lexeme << ";\n\n";
 
+    // Register field types in var_types_ for lookup during type inference
+    for (size_t i = 0; i < node.members.size(); ++i) {
+        if (VarDecl* vd = dynamic_cast<VarDecl*>(node.members[i])) {
+            std::string field_key = node.name.lexeme + "." + vd->name.lexeme;
+            var_types_[field_key] = vd->type_name;
+        }
+    }
+
     for (size_t i = 0; i < node.members.size(); ++i) {
         if (FuncDecl* fd = dynamic_cast<FuncDecl*>(node.members[i])) {
             // Skip constructor functions - they are emitted as struct initializers
@@ -1170,6 +1183,14 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
                 out_ << ";\n";
             }
             out_ << "\n";
+        }
+    }
+
+    // Register field types in var_types_ for lookup during type inference
+    for (size_t i = 0; i < node.members.size(); ++i) {
+        if (VarDecl* vd = dynamic_cast<VarDecl*>(node.members[i])) {
+            std::string field_key = node.name.lexeme + "." + vd->name.lexeme;
+            var_types_[field_key] = vd->type_name;
         }
     }
 }
