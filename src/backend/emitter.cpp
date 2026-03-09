@@ -568,11 +568,22 @@ void Emitter::visit_call_expr(CallExpr &node) {
 
         // Check if this is static/class member access: TypeName.member
         // e.g., Person.default_name or Math.PI
-        if (VariableExpr* var = dynamic_cast<VariableExpr*>(m->object)) {
-            std::string type_name = var->name.lexeme;
-            if (instance_types_.count(type_name)) {
-                // Static field access - emit as TypeName_member
-                out_ << type_name << "_" << m->property.lexeme;
+        if (m->object) {
+            std::string obj_name = "";
+            if (VariableExpr* var = dynamic_cast<VariableExpr*>(m->object)) {
+                obj_name = var->name.lexeme;
+            } else {
+                obj_name = get_expr_type(m->object);
+            }
+            // Check if object is an instance type name (static access)
+            if (instance_types_.count(obj_name)) {
+                // Static method call: Type_method(arg1, arg2, ...)
+                out_ << obj_name << "_" << m->property.lexeme << "(";
+                for (size_t i = 0; i < node.args.size(); ++i) {
+                    if (i > 0) out_ << ", ";
+                    node.args[i]->accept(*this);
+                }
+                out_ << ")";
                 return;
             }
         }
@@ -675,6 +686,7 @@ void Emitter::visit_call_expr(CallExpr &node) {
                     std::string str = lit->value.lexeme;
                     std::string format = "";
                     std::vector<std::string> arg_exprs;
+                    std::vector<std::string> arg_types;
 
                     size_t i = 0;
                     while (i < str.size()) {
@@ -690,70 +702,82 @@ void Emitter::visit_call_expr(CallExpr &node) {
                             if (brace_count == 0) {
                                 // Extract expression inside braces
                                 std::string expr_str = str.substr(i + 1, end - i - 2);
-                                // Determine format specifier based on expression
+                                arg_exprs.push_back(expr_str);
+
+                                // Determine format specifier by parsing the expression
+                                // For method calls like Counter.add(...), check return type
                                 bool is_int = false;
                                 bool is_float = false;
                                 bool is_string = false;
-                                bool is_method_call = expr_str.find('(') != std::string::npos;
-                                bool is_member_access = expr_str.find('.') != std::string::npos;
 
-                                // Check for common int variable names
-                                if (expr_str == "i" || expr_str == "j" || expr_str == "k" ||
-                                    expr_str == "n" || expr_str == "count" || expr_str == "len" ||
-                                    expr_str == "age" || expr_str == "sum" || expr_str == "x" ||
-                                    expr_str == "y" || expr_str == "z" || expr_str == "val" ||
-                                    expr_str == "num" || expr_str == "id" || expr_str == "port" ||
-                                    expr_str == "width" || expr_str == "height" || expr_str == "size" ||
-                                    expr_str == "double_count" || expr_str == "total" || expr_str == "result" ||
-                                    expr_str == "age_val") {
-                                    is_int = true;
-                                }
-                                // Check for common string variable names
-                                if (expr_str == "msg" || expr_str == "message" || expr_str == "text" ||
-                                    expr_str == "str" || expr_str == "name" || expr_str == "title" ||
-                                    expr_str == "greeting" || expr_str == "name_str") {
-                                    is_string = true;
-                                }
-                                // Check for common float variable names
-                                if (expr_str == "f" || expr_str == "ratio" || expr_str == "pi" ||
-                                    expr_str == "area" || expr_str == "volume" || expr_str == "radius") {
-                                    is_float = true;
-                                }
-                                // Check if expression contains arithmetic operators - likely numeric
-                                if (expr_str.find('+') != std::string::npos ||
-                                    expr_str.find('-') != std::string::npos ||
-                                    expr_str.find('*') != std::string::npos ||
-                                    expr_str.find('/') != std::string::npos ||
-                                    expr_str.find('%') != std::string::npos) {
-                                    is_int = true;  // Default to int for arithmetic
-                                }
-                                // Member access like person.name - check the member name
-                                if (is_member_access && !is_method_call) {
-                                    size_t dot_pos = expr_str.rfind('.');
-                                    if (dot_pos != std::string::npos) {
-                                        std::string member = expr_str.substr(dot_pos + 1);
-                                        if (member == "name" || member == "title" || member == "text" ||
-                                            member == "message" || member == "str") {
-                                            is_string = true;
-                                        } else if (member == "age" || member == "count" || member == "id" ||
-                                                   member == "x" || member == "y" || member == "width" ||
-                                                   member == "height") {
-                                            is_int = true;
-                                        }
+                                // Check for method call pattern: Type.method(...)
+                                size_t dot_pos = expr_str.find('.');
+                                size_t paren_pos = expr_str.find('(');
+                                if (dot_pos != std::string::npos && paren_pos != std::string::npos && paren_pos > dot_pos) {
+                                    std::string type_name = expr_str.substr(0, dot_pos);
+                                    std::string method_name = expr_str.substr(dot_pos + 1, paren_pos - dot_pos - 1);
+                                    std::string method_key = type_name + "_" + method_name;
+                                    if (func_types_.count(method_key)) {
+                                        std::string ret_type = func_types_[method_key];
+                                        if (ret_type == "int" || ret_type == "i32") is_int = true;
+                                        else if (ret_type == "float" || ret_type == "f32") is_float = true;
+                                        else if (ret_type == "double" || ret_type == "f64") is_float = true;
+                                        else if (ret_type == "str") is_string = true;
                                     }
                                 }
-                                // Default to appropriate format specifier
+                                // Check for field access pattern: instance.field (no parentheses after dot)
+                                else if (dot_pos != std::string::npos && paren_pos == std::string::npos) {
+                                    std::string field_name = expr_str.substr(dot_pos + 1);
+                                    // Check common field names
+                                    if (field_name == "value" || field_name == "age" || field_name == "count" ||
+                                        field_name == "id" || field_name == "x" || field_name == "y" ||
+                                        field_name == "width" || field_name == "height" || field_name == "size") {
+                                        is_int = true;
+                                    } else if (field_name == "name" || field_name == "title" || field_name == "text" ||
+                                               field_name == "message") {
+                                        is_string = true;
+                                    }
+                                }
+                                // Check for arithmetic operators
+                                else if (expr_str.find('+') != std::string::npos ||
+                                         expr_str.find('-') != std::string::npos ||
+                                         expr_str.find('*') != std::string::npos ||
+                                         expr_str.find('/') != std::string::npos ||
+                                         expr_str.find('%') != std::string::npos) {
+                                    is_int = true;
+                                }
+                                // Check for common variable names
+                                else if (expr_str == "i" || expr_str == "j" || expr_str == "k" ||
+                                         expr_str == "n" || expr_str == "count" || expr_str == "len" ||
+                                         expr_str == "age" || expr_str == "sum" || expr_str == "x" ||
+                                         expr_str == "y" || expr_str == "z" || expr_str == "val" ||
+                                         expr_str == "num" || expr_str == "id" || expr_str == "port" ||
+                                         expr_str == "width" || expr_str == "height" || expr_str == "size" ||
+                                         expr_str == "v" || expr_str == "a" || expr_str == "b" ||
+                                         expr_str == "c" || expr_str == "d" || expr_str == "e") {
+                                    is_int = true;
+                                }
+                                else if (expr_str == "msg" || expr_str == "message" || expr_str == "text" ||
+                                         expr_str == "name" || expr_str == "title") {
+                                    is_string = true;
+                                }
+                                else if (expr_str == "f" || expr_str == "ratio" || expr_str == "pi") {
+                                    is_float = true;
+                                }
+                                // Default to %s for unknown expressions
                                 if (is_int) {
                                     format = format + "%d";
+                                    arg_types.push_back("int");
                                 } else if (is_float) {
                                     format = format + "%f";
-                                } else if (is_string || is_method_call) {
+                                    arg_types.push_back("float");
+                                } else if (is_string) {
                                     format = format + "%s";
+                                    arg_types.push_back("str");
                                 } else {
-                                    // Simple variable without known type - default to %d for ints
-                                    format = format + "%d";
+                                    format = format + "%s";  // Default to string
+                                    arg_types.push_back("unknown");
                                 }
-                                arg_exprs.push_back(expr_str);
                                 i = end;
                                 continue;
                             }
@@ -769,7 +793,20 @@ void Emitter::visit_call_expr(CallExpr &node) {
                     if (!arg_exprs.empty()) {
                         out_ << "printf(\"" << format << "\\n\"";
                         for (size_t j = 0; j < arg_exprs.size(); j++) {
-                            out_ << ", " << arg_exprs[j];
+                            out_ << ", ";
+                            // Convert Smelt expressions to C
+                            std::string expr = arg_exprs[j];
+                            // Handle method calls: Type.method(args) -> Type_method(args)
+                            size_t dot_pos = expr.find('.');
+                            size_t paren_pos = expr.find('(');
+                            if (dot_pos != std::string::npos && paren_pos != std::string::npos && paren_pos > dot_pos) {
+                                std::string type_name = expr.substr(0, dot_pos);
+                                std::string method_name = expr.substr(dot_pos + 1, paren_pos - dot_pos - 1);
+                                std::string args = expr.substr(paren_pos + 1, expr.size() - paren_pos - 2);
+                                out_ << type_name << "_" << method_name << "(" << args << ")";
+                            } else {
+                                out_ << expr;
+                            }
                         }
                         out_ << ")";
                     } else {

@@ -3,10 +3,14 @@
 
 namespace smelt {
 
-Lexer::Lexer(const std::string& file_name, const std::string& source, ErrorReporter& errors)
-    : file_name_(file_name), source_(source), errors_(errors), pos_(0), line_(1), col_(1) {}
+Lexer::Lexer(const std::string &file_name, const std::string &source,
+             ErrorReporter &errors)
+    : file_name_(file_name), source_(source), errors_(errors), pos_(0),
+      line_(1), col_(1) {
+}
 
-Token Lexer::make_token(TokenType type, const std::string& text, int line, int col) {
+Token Lexer::make_token(TokenType type, const std::string &text, int line,
+                        int col) {
     return Token(type, text, line, col);
 }
 
@@ -53,7 +57,7 @@ void Lexer::skip_whitespace() {
     }
 }
 
-TokenType Lexer::keyword_or_ident(const std::string& text) const {
+TokenType Lexer::keyword_or_ident(const std::string &text) const {
     static std::map<std::string, TokenType> kw;
     if (kw.empty()) {
         kw["import"] = TOK_KW_IMPORT;
@@ -98,24 +102,30 @@ std::vector<Token> Lexer::tokenize() {
         char c = advance();
 
         // Check for standalone underscore (wildcard pattern in match)
-        // Only treat as underscore if it's truly standalone (followed by whitespace or =>)
+        // Only treat as underscore if it's truly standalone (followed by
+        // whitespace or =>)
         if (c == '_') {
             char next = peek(0);
-            if (next == ' ' || next == '\t' || next == '\n' || next == '\r' || next == '=' || next == ',' || next == ')' || next == '}' || next == '\0') {
-                out.push_back(make_token(TOK_UNDERSCORE, "_", start_line, start_col));
+            if (next == ' ' || next == '\t' || next == '\n' || next == '\r' ||
+                next == '=' || next == ',' || next == ')' || next == '}' ||
+                next == '\0') {
+                out.push_back(
+                    make_token(TOK_UNDERSCORE, "_", start_line, start_col));
                 continue;
             }
             // Otherwise, treat as start of identifier
             std::string text = "_";
             while (1) {
                 char p = peek(0);
-                if ((p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') || (p >= '0' && p <= '9') || p == '_') {
+                if ((p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') ||
+                    (p >= '0' && p <= '9') || p == '_') {
                     text.push_back(advance());
                 } else {
                     break;
                 }
             }
-            out.push_back(make_token(keyword_or_ident(text), text, start_line, start_col));
+            out.push_back(make_token(keyword_or_ident(text), text, start_line,
+                                     start_col));
             continue;
         }
 
@@ -124,13 +134,15 @@ std::vector<Token> Lexer::tokenize() {
             text.push_back(c);
             while (1) {
                 char p = peek(0);
-                if ((p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') || (p >= '0' && p <= '9') || p == '_') {
+                if ((p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') ||
+                    (p >= '0' && p <= '9') || p == '_') {
                     text.push_back(advance());
                 } else {
                     break;
                 }
             }
-            out.push_back(make_token(keyword_or_ident(text), text, start_line, start_col));
+            out.push_back(make_token(keyword_or_ident(text), text, start_line,
+                                     start_col));
             continue;
         }
 
@@ -148,7 +160,8 @@ std::vector<Token> Lexer::tokenize() {
                     text.push_back(advance());
                 }
             }
-            out.push_back(make_token(is_float ? TOK_FLOAT : TOK_INT, text, start_line, start_col));
+            out.push_back(make_token(is_float ? TOK_FLOAT : TOK_INT, text,
+                                     start_line, start_col));
             continue;
         }
 
@@ -159,42 +172,72 @@ std::vector<Token> Lexer::tokenize() {
             while (!at_end()) {
                 char p = peek(0);
                 if (p == '\\') {
-                    advance();  // consume backslash
+                    advance(); // consume backslash
                     // Handle escape sequences
                     if (!at_end()) {
                         char esc = advance();
                         switch (esc) {
-                            case 'n': text.push_back('\n'); break;
-                            case 't': text.push_back('\t'); break;
-                            case 'r': text.push_back('\r'); break;
-                            case '\\': text.push_back('\\'); break;
-                            case '"': text.push_back('"'); break;
-                            case '/': text.push_back('/'); break;
-                            case 'b': text.push_back('\b'); break;
-                            case '0': text.push_back('\0'); break;
-                            case 'x': {
-                                // Hex escape: \xNN
-                                if (!at_end()) {
-                                    char h1 = advance();
-                                    char h2 = 0;
-                                    if (!at_end() && ((h2 = peek(0)) >= '0' && h2 <= '9' || (h2 >= 'a' && h2 <= 'f') || (h2 >= 'A' && h2 <= 'F'))) {
-                                        advance();
-                                        int v1 = (h1 >= '0' && h1 <= '9') ? (h1 - '0') : ((h1 >= 'a' && h1 <= 'f') ? (h1 - 'a' + 10) : (h1 - 'A' + 10));
-                                        int v2 = (h2 >= '0' && h2 <= '9') ? (h2 - '0') : ((h2 >= 'a' && h2 <= 'f') ? (h2 - 'a' + 10) : (h2 - 'A' + 10));
-                                        text.push_back((char)(v1 * 16 + v2));
-                                    } else {
-                                        errors_.error(file_name_, start_line, start_col, "invalid hex escape");
-                                    }
+                        case 'n':
+                            text.push_back('\n');
+                            break;
+                        case 't':
+                            text.push_back('\t');
+                            break;
+                        case 'r':
+                            text.push_back('\r');
+                            break;
+                        case '\\':
+                            text.push_back('\\');
+                            break;
+                        case '"':
+                            text.push_back('"');
+                            break;
+                        case '/':
+                            text.push_back('/');
+                            break;
+                        case 'b':
+                            text.push_back('\b');
+                            break;
+                        case '0':
+                            text.push_back('\0');
+                            break;
+                        case 'x': {
+                            // Hex escape: \xNN
+                            if (!at_end()) {
+                                char h1 = advance();
+                                char h2 = 0;
+                                if (!at_end() &&
+                                    ((h2 = peek(0)) >= '0' && h2 <= '9' ||
+                                     (h2 >= 'a' && h2 <= 'f') ||
+                                     (h2 >= 'A' && h2 <= 'F'))) {
+                                    advance();
+                                    int v1 = (h1 >= '0' && h1 <= '9')
+                                                 ? (h1 - '0')
+                                                 : ((h1 >= 'a' && h1 <= 'f')
+                                                        ? (h1 - 'a' + 10)
+                                                        : (h1 - 'A' + 10));
+                                    int v2 = (h2 >= '0' && h2 <= '9')
+                                                 ? (h2 - '0')
+                                                 : ((h2 >= 'a' && h2 <= 'f')
+                                                        ? (h2 - 'a' + 10)
+                                                        : (h2 - 'A' + 10));
+                                    text.push_back((char)(v1 * 16 + v2));
+                                } else {
+                                    errors_.error(file_name_, start_line,
+                                                  start_col,
+                                                  "invalid hex escape");
                                 }
-                                break;
                             }
-                            default:
-                                errors_.error(file_name_, start_line, start_col, "invalid escape sequence");
-                                text.push_back(esc);
+                            break;
+                        }
+                        default:
+                            errors_.error(file_name_, start_line, start_col,
+                                          "invalid escape sequence");
+                            text.push_back(esc);
                         }
                     }
                 } else if (p == '"') {
-                    advance();  // consume closing quote
+                    advance(); // consume closing quote
                     closed = true;
                     break;
                 } else {
@@ -202,7 +245,8 @@ std::vector<Token> Lexer::tokenize() {
                 }
             }
             if (!closed) {
-                errors_.error(file_name_, start_line, start_col, "unterminated string literal");
+                errors_.error(file_name_, start_line, start_col,
+                              "unterminated string literal");
             }
             out.push_back(make_token(TOK_STRING, text, start_line, start_col));
             continue;
@@ -235,13 +279,15 @@ std::vector<Token> Lexer::tokenize() {
         }
         if (c == '=' && peek(0) == '>') {
             advance();
-            out.push_back(make_token(TOK_FAT_ARROW, "=>", start_line, start_col));
+            out.push_back(
+                make_token(TOK_FAT_ARROW, "=>", start_line, start_col));
             continue;
         }
         if (c == '.' && peek(0) == '.' && peek(1) == '=') {
             advance();
             advance();
-            out.push_back(make_token(TOK_DOTDOTEQ, "..=", start_line, start_col));
+            out.push_back(
+                make_token(TOK_DOTDOTEQ, "..=", start_line, start_col));
             continue;
         }
         if (c == '.' && peek(0) == '.') {
@@ -251,44 +297,89 @@ std::vector<Token> Lexer::tokenize() {
         }
         if (c == '+' && peek(0) == '+') {
             advance();
-            out.push_back(make_token(TOK_PLUS_PLUS, "++", start_line, start_col));
+            out.push_back(
+                make_token(TOK_PLUS_PLUS, "++", start_line, start_col));
             continue;
         }
         if (c == '-' && peek(0) == '-') {
             advance();
-            out.push_back(make_token(TOK_MINUS_MINUS, "--", start_line, start_col));
+            out.push_back(
+                make_token(TOK_MINUS_MINUS, "--", start_line, start_col));
             continue;
         }
 
         TokenType single = TOK_EOF;
         switch (c) {
-            case '(': single = TOK_LPAREN; break;
-            case ')': single = TOK_RPAREN; break;
-            case '{': single = TOK_LBRACE; break;
-            case '}': single = TOK_RBRACE; break;
-            case '[': single = TOK_LBRACKET; break;
-            case ']': single = TOK_RBRACKET; break;
-            case ',': single = TOK_COMMA; break;
-            case '.': single = TOK_DOT; break;
-            case ':': single = TOK_COLON; break;
-            case ';': single = TOK_SEMICOLON; break;
-            case '?': single = TOK_QUESTION; break;
-            case '+': single = TOK_PLUS; break;
-            case '-': single = TOK_MINUS; break;
-            case '*': single = TOK_STAR; break;
-            case '/': single = TOK_SLASH; break;
-            case '%': single = TOK_PERCENT; break;
-            case '=': single = TOK_EQUAL; break;
-            case '!': single = TOK_BANG; break;
-            case '<': single = TOK_LT; break;
-            case '>': single = TOK_GT; break;
-            default: break;
+        case '(':
+            single = TOK_LPAREN;
+            break;
+        case ')':
+            single = TOK_RPAREN;
+            break;
+        case '{':
+            single = TOK_LBRACE;
+            break;
+        case '}':
+            single = TOK_RBRACE;
+            break;
+        case '[':
+            single = TOK_LBRACKET;
+            break;
+        case ']':
+            single = TOK_RBRACKET;
+            break;
+        case ',':
+            single = TOK_COMMA;
+            break;
+        case '.':
+            single = TOK_DOT;
+            break;
+        case ':':
+            single = TOK_COLON;
+            break;
+        case ';':
+            single = TOK_SEMICOLON;
+            break;
+        case '?':
+            single = TOK_QUESTION;
+            break;
+        case '+':
+            single = TOK_PLUS;
+            break;
+        case '-':
+            single = TOK_MINUS;
+            break;
+        case '*':
+            single = TOK_STAR;
+            break;
+        case '/':
+            single = TOK_SLASH;
+            break;
+        case '%':
+            single = TOK_PERCENT;
+            break;
+        case '=':
+            single = TOK_EQUAL;
+            break;
+        case '!':
+            single = TOK_BANG;
+            break;
+        case '<':
+            single = TOK_LT;
+            break;
+        case '>':
+            single = TOK_GT;
+            break;
+        default:
+            break;
         }
 
         if (single != TOK_EOF) {
-            out.push_back(make_token(single, std::string(1, c), start_line, start_col));
+            out.push_back(
+                make_token(single, std::string(1, c), start_line, start_col));
         } else {
-            errors_.error(file_name_, start_line, start_col, "unexpected character");
+            errors_.error(file_name_, start_line, start_col,
+                          "unexpected character");
         }
     }
 
