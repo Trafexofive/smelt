@@ -387,6 +387,14 @@ static std::string infer_type_from_expr(Expr* expr) {
     }
 
     if (CallExpr* call = dynamic_cast<CallExpr*>(expr)) {
+        // Check for direct constructor call: Person(...)
+        if (VariableExpr* v = dynamic_cast<VariableExpr*>(call->callee)) {
+            std::string name = v->name.lexeme;
+            // Check if name starts with capital letter (convention for types)
+            if (name.size() > 0 && name[0] >= 'A' && name[0] <= 'Z') {
+                return name;
+            }
+        }
         // Check for constructor call: TypeName.new(...)
         if (MemberExpr* member = dynamic_cast<MemberExpr*>(call->callee)) {
             if (member->property.lexeme == "new") {

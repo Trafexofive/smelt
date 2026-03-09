@@ -35,17 +35,13 @@ void Emitter::indent() {
 }
 
 std::string Emitter::to_c_type(const std::string &type_name) {
-    // Debug output
-    // std::cerr << "to_c_type: " << type_name << std::endl;
-
+    // Primitives stay on stack
     if (type_name == "int" || type_name == "i32")
         return "int";
     if (type_name == "float" || type_name == "f64")
         return "double";
     if (type_name == "f32")
         return "float";
-    if (type_name == "str")
-        return "const char*";
     if (type_name == "bool")
         return "int";
     if (type_name == "void")
@@ -56,6 +52,10 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return "signed char";
     if (type_name.empty())
         return "int";
+
+    // Strings are already pointers (GC-managed)
+    if (type_name == "str")
+        return "const char*";
 
     // Handle pointer types: *T (prefix) or T* (suffix)
     if (type_name.size() > 0 && type_name[0] == '*') {
@@ -73,10 +73,10 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return to_c_type(base) + "*";
     }
 
-    // Handle dynamic arrays: T[] - MUST come before fixed array check
+    // Handle dynamic arrays: T[] - GC-managed pointer
     if (type_name.size() >= 2 && type_name.substr(type_name.size()-2) == "[]") {
         std::string base = type_name.substr(0, type_name.size() - 2);
-        return to_c_type(base) + "*"; // Use pointer for dynamic array
+        return to_c_type(base) + "*"; // GC-managed array pointer
     }
 
     // Handle fixed arrays: T[N]
@@ -92,9 +92,14 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return "void*"; // MVP: use void pointer, runtime handles it
     }
 
-    // Handle instance types - return the type name as-is (it's a struct)
+    // Instance types are GC-managed pointers
     if (instance_types_.count(type_name)) {
-        return type_name;
+        return type_name + "*";
+    }
+
+    // Heuristic: if type name starts with capital letter, it's likely an instance type
+    if (type_name.size() > 0 && type_name[0] >= 'A' && type_name[0] <= 'Z') {
+        return type_name + "*";
     }
 
     // Fallback: return as-is (might be a custom type)
@@ -115,10 +120,11 @@ std::string Emitter::get_expr_type(Expr *expr) {
     if (VariableExpr *var = dynamic_cast<VariableExpr *>(expr)) {
         if (var_types_.count(var->name.lexeme)) {
             std::string t = var_types_[var->name.lexeme];
+            // var_types_ now stores C types directly
             // Normalize type names for proper format specifier detection
             if (t == "f32") return "float";
             if (t == "f64") return "double";
-            return t;
+            return t;  // Already C type
         }
         // Check if it's an args field
         if (has_args_ && args_field_types_.count(var->name.lexeme)) {
@@ -130,7 +136,7 @@ std::string Emitter::get_expr_type(Expr *expr) {
         }
         // Check if it's an instance type name
         if (instance_types_.count(var->name.lexeme)) {
-            return var->name.lexeme;
+            return to_c_type(var->name.lexeme);  // Return C type (Person*)
         }
         return "int"; // fallback
     }
@@ -138,7 +144,7 @@ std::string Emitter::get_expr_type(Expr *expr) {
         if (VariableExpr *v = dynamic_cast<VariableExpr *>(call->callee)) {
             // Check if this is a direct constructor call: Person(...)
             if (instance_types_.count(v->name.lexeme)) {
-                return v->name.lexeme;
+                return to_c_type(v->name.lexeme);  // Return C type (Person*)
             }
             if (func_types_.count(v->name.lexeme)) {
                 std::string t = func_types_[v->name.lexeme];
@@ -262,6 +268,8 @@ void Emitter::visit_program(ProgramNode &node) {
             }
         } else if (InstanceDecl *id = dynamic_cast<InstanceDecl *>(stmt)) {
             globals.push_back(id);
+            // Register instance type early for type inference
+            instance_types_.insert(id->name.lexeme);
         } else if (ArgsDecl *ad = dynamic_cast<ArgsDecl *>(stmt)) {
             args_decl = ad;
         } else {
@@ -536,10 +544,27 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
             // Check if variable is already declared
             if (!var_types_.count(var->name.lexeme) && !args_field_types_.count(var->name.lexeme)) {
                 // Infer type from RHS and emit declaration
-                std::string rhs_type = get_expr_type(node.right);
-                std::string c_type = to_c_type(rhs_type);
+                std::string c_type = "int";  // Default
+
+                // Debug: check what type node.right is
+                if (dynamic_cast<CallExpr*>(node.right)) {
+                    CallExpr* call = static_cast<CallExpr*>(node.right);
+                    if (VariableExpr* callee = dynamic_cast<VariableExpr*>(call->callee)) {
+                        std::string name = callee->name.lexeme;
+                        // Check if callee name starts with capital letter (convention for types)
+                        if (name.size() > 0 && name[0] >= 'A' && name[0] <= 'Z') {
+                            c_type = name + "*";
+                        }
+                    }
+                }
+
+                // Fallback to get_expr_type if not a constructor
+                if (c_type == "int") {
+                    c_type = get_expr_type(node.right);
+                }
+
                 out_ << c_type << " " << var->name.lexeme << " = ";
-                var_types_[var->name.lexeme] = rhs_type;
+                var_types_[var->name.lexeme] = c_type;
                 node.right->accept(*this);
                 out_ << ";";
                 return;
@@ -680,13 +705,19 @@ void Emitter::visit_call_expr(CallExpr &node) {
     if (VariableExpr *v = dynamic_cast<VariableExpr *>(node.callee)) {
         if (instance_types_.count(v->name.lexeme)) {
             // Direct constructor call: Person("Alice", 30)
+            // Emit as GC allocation with member initialization
             std::string type_name = v->name.lexeme;
-            out_ << "(" << type_name << "){";
-            for (size_t i = 0; i < node.args.size(); ++i) {
-                if (i > 0) out_ << ", ";
-                node.args[i]->accept(*this);
+            out_ << "({ " << type_name << "* __inst = (" << type_name << "*)smelt_gc_alloc(sizeof(" << type_name << ")); ";
+            // Initialize members from args using instance_fields_ registry
+            if (instance_fields_.count(type_name)) {
+                const std::vector<std::string>& fields = instance_fields_[type_name];
+                for (size_t i = 0; i < node.args.size() && i < fields.size(); ++i) {
+                    out_ << "__inst->" << fields[i] << " = ";
+                    node.args[i]->accept(*this);
+                    out_ << "; ";
+                }
             }
-            out_ << "}";
+            out_ << "__inst; })";
             return;
         }
 
@@ -830,8 +861,9 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 // Check if there's a parenthesis after the dot
                                 size_t paren_pos = expr.find('(', dot_pos);
                                 if (paren_pos == std::string::npos || paren_pos < dot_pos) {
-                                    // No parenthesis, this is field access
-                                    result += expr.substr(pos, dot_pos - pos + 1);
+                                    // No parenthesis, this is field access - use -> for pointers
+                                    result += expr.substr(pos, dot_pos - pos);
+                                    result += "->";
                                     pos = dot_pos + 1;
                                     continue;
                                 }
@@ -985,7 +1017,20 @@ void Emitter::visit_var_decl(VarDecl &node) {
 
     // Type inference: if type is empty, infer from initializer
     if (type.empty() && node.initializer) {
-        type = get_expr_type(node.initializer);
+        // Special handling for constructor calls: Person(...)
+        if (CallExpr* call = dynamic_cast<CallExpr*>(node.initializer)) {
+            if (VariableExpr* callee = dynamic_cast<VariableExpr*>(call->callee)) {
+                std::string name = callee->name.lexeme;
+                // Check if callee name starts with capital letter (convention for types)
+                if (name.size() > 0 && name[0] >= 'A' && name[0] <= 'Z') {
+                    type = name + "*";
+                }
+            }
+        }
+        // Fallback to get_expr_type
+        if (type.empty()) {
+            type = get_expr_type(node.initializer);
+        }
     }
 
     std::string c_type = to_c_type(type);
@@ -995,8 +1040,8 @@ void Emitter::visit_var_decl(VarDecl &node) {
         node.initializer->accept(*this);
     }
     out_ << ";\n";
-    // Store the actual type (not C type) for later lookups
-    var_types_[node.name.lexeme] = type.empty() ? "int" : type;
+    // Store C type for consistency
+    var_types_[node.name.lexeme] = type.empty() ? "int" : to_c_type(type);
 }
 
 void Emitter::visit_const_decl(ConstDecl &node) {
@@ -1151,16 +1196,23 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
     // Register this as an instance type
     instance_types_.insert(node.name.lexeme);
 
+    // Register fields in instance_fields_ registry
+    std::vector<std::string> fields;
+
     indent(); out_ << "typedef struct " << node.name.lexeme << " {\n";
     indent_level_++;
     for (size_t i = 0; i < node.members.size(); ++i) {
         if (VarDecl* vd = dynamic_cast<VarDecl*>(node.members[i])) {
             indent();
             out_ << to_c_type(vd->type_name) << " " << vd->name.lexeme << ";\n";
+            fields.push_back(vd->name.lexeme);
         }
     }
     indent_level_--;
     indent(); out_ << "} " << node.name.lexeme << ";\n\n";
+
+    // Store field list in registry
+    instance_fields_[node.name.lexeme] = fields;
 
     // Register field types in var_types_ for lookup during type inference
     for (size_t i = 0; i < node.members.size(); ++i) {
@@ -1305,7 +1357,15 @@ void Emitter::visit_member_expr(MemberExpr& node) {
     // Regular instance member access
     node.object->accept(*this);
     std::string obj_type = get_expr_type(node.object);
-    if (obj_type.find("*") != std::string::npos) {
+    // Check if object type is an instance (pointer) or already has *
+    bool is_pointer = obj_type.find("*") != std::string::npos;
+    bool is_instance = instance_types_.count(obj_type) > 0;
+    // Also check without the * for instance types
+    if (!is_instance && is_pointer) {
+        std::string base_type = obj_type.substr(0, obj_type.size() - 1);
+        is_instance = instance_types_.count(base_type) > 0;
+    }
+    if (is_instance || is_pointer) {
         out_ << "->" << node.property.lexeme;
     } else {
         out_ << "." << node.property.lexeme;

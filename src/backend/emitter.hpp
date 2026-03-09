@@ -56,6 +56,7 @@ private:
     std::map<std::string, std::string> var_types_;
     std::map<std::string, std::string> func_types_;
     std::set<std::string> instance_types_;
+    std::map<std::string, std::vector<std::string> > instance_fields_;  // Instance name -> field names
     std::set<std::string> imported_modules_;
     std::set<std::string> extern_headers_;
     bool in_main_;
