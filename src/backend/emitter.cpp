@@ -1,6 +1,7 @@
 #include "backend/emitter.hpp"
 #include <iostream>
 #include <typeinfo>
+#include <cctype>
 
 namespace smelt {
 
@@ -525,8 +526,22 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
         return;
     }
 
-    // Note: Smelt requires explicit type declarations for variables
-    // e.g., `Person p = Person(...)` instead of `p = Person(...)`
+    // Handle assignment with implicit type declaration
+    if (node.op.type == TOK_EQUAL) {
+        if (VariableExpr* var = dynamic_cast<VariableExpr*>(node.left)) {
+            // Check if variable is already declared
+            if (!var_types_.count(var->name.lexeme) && !args_field_types_.count(var->name.lexeme)) {
+                // Infer type from RHS and emit declaration
+                std::string rhs_type = get_expr_type(node.right);
+                std::string c_type = to_c_type(rhs_type);
+                out_ << c_type << " " << var->name.lexeme << " = ";
+                var_types_[var->name.lexeme] = rhs_type;
+                node.right->accept(*this);
+                out_ << ";";
+                return;
+            }
+        }
+    }
 
     out_ << "(";
     node.left->accept(*this);
@@ -726,7 +741,7 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                     }
                                 }
                                 // Check for field access pattern: instance.field (no parentheses after dot)
-                                else if (dot_pos != std::string::npos && paren_pos == std::string::npos) {
+                                if (dot_pos != std::string::npos && paren_pos == std::string::npos) {
                                     std::string field_name = expr_str.substr(dot_pos + 1);
                                     // Check common field names
                                     if (field_name == "value" || field_name == "age" || field_name == "count" ||
@@ -738,12 +753,12 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                         is_string = true;
                                     }
                                 }
-                                // Check for arithmetic operators
-                                else if (expr_str.find('+') != std::string::npos ||
-                                         expr_str.find('-') != std::string::npos ||
-                                         expr_str.find('*') != std::string::npos ||
-                                         expr_str.find('/') != std::string::npos ||
-                                         expr_str.find('%') != std::string::npos) {
+                                // Check for arithmetic operators (independent check for expressions like method() + var)
+                                if (expr_str.find('+') != std::string::npos ||
+                                    expr_str.find('-') != std::string::npos ||
+                                    expr_str.find('*') != std::string::npos ||
+                                    expr_str.find('/') != std::string::npos ||
+                                    expr_str.find('%') != std::string::npos) {
                                     is_int = true;
                                 }
                                 // Check for common variable names
@@ -754,7 +769,8 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                          expr_str == "num" || expr_str == "id" || expr_str == "port" ||
                                          expr_str == "width" || expr_str == "height" || expr_str == "size" ||
                                          expr_str == "v" || expr_str == "a" || expr_str == "b" ||
-                                         expr_str == "c" || expr_str == "d" || expr_str == "e") {
+                                         expr_str == "c" || expr_str == "d" || expr_str == "e" ||
+                                         expr_str == "length" || expr_str == "total" || expr_str == "result") {
                                     is_int = true;
                                 }
                                 else if (expr_str == "msg" || expr_str == "message" || expr_str == "text" ||
@@ -796,17 +812,56 @@ void Emitter::visit_call_expr(CallExpr &node) {
                             out_ << ", ";
                             // Convert Smelt expressions to C
                             std::string expr = arg_exprs[j];
-                            // Handle method calls: Type.method(args) -> Type_method(args)
-                            size_t dot_pos = expr.find('.');
-                            size_t paren_pos = expr.find('(');
-                            if (dot_pos != std::string::npos && paren_pos != std::string::npos && paren_pos > dot_pos) {
-                                std::string type_name = expr.substr(0, dot_pos);
-                                std::string method_name = expr.substr(dot_pos + 1, paren_pos - dot_pos - 1);
-                                std::string args = expr.substr(paren_pos + 1, expr.size() - paren_pos - 2);
-                                out_ << type_name << "_" << method_name << "(" << args << ")";
-                            } else {
-                                out_ << expr;
+                            // Handle method calls with possible operators: Type.method(args) + var -> Type_method(args) + var
+                            // Find all method call patterns and convert them
+                            std::string result = "";
+                            size_t pos = 0;
+                            while (pos < expr.size()) {
+                                size_t dot_pos = expr.find('.', pos);
+                                if (dot_pos == std::string::npos) {
+                                    // No more method calls, append rest
+                                    result += expr.substr(pos);
+                                    break;
+                                }
+                                // Check if there's a parenthesis after the dot
+                                size_t paren_pos = expr.find('(', dot_pos);
+                                if (paren_pos == std::string::npos || paren_pos < dot_pos) {
+                                    // No parenthesis, this is field access
+                                    result += expr.substr(pos, dot_pos - pos + 1);
+                                    pos = dot_pos + 1;
+                                    continue;
+                                }
+                                // Found Type.method( pattern
+                                // Extract type name (everything before the dot that's alphanumeric)
+                                std::string type_name = "";
+                                int type_end = dot_pos - 1;
+                                while (type_end >= 0 && (isalnum(expr[type_end]) || expr[type_end] == '_')) {
+                                    type_name = expr[type_end] + type_name;
+                                    type_end--;
+                                }
+                                // Extract method name (between dot and paren)
+                                std::string method_name = "";
+                                for (size_t i = dot_pos + 1; i < paren_pos && i < expr.size(); i++) {
+                                    if (isalnum(expr[i]) || expr[i] == '_') {
+                                        method_name += expr[i];
+                                    }
+                                }
+                                // Append everything before the type name
+                                result += expr.substr(pos, type_end + 1 - pos);
+                                // Find closing paren
+                                size_t close_paren = expr.find(')', paren_pos);
+                                std::string args = "";
+                                if (close_paren != std::string::npos) {
+                                    args = expr.substr(paren_pos + 1, close_paren - paren_pos - 1);
+                                    result += type_name + "_" + method_name + "(" + args + ")";
+                                    pos = close_paren + 1;
+                                } else {
+                                    // Malformed, just append
+                                    result += expr.substr(pos);
+                                    break;
+                                }
                             }
+                            out_ << result;
                         }
                         out_ << ")";
                     } else {
