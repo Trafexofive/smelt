@@ -308,6 +308,8 @@ void Emitter::visit_program(ProgramNode &node) {
             indent();
             out_ << "smelt_gc_init();\n";
             indent();
+            out_ << "smelt_gc_scope_enter();\n";
+            indent();
             out_ << "Args args = parse_args(argc, argv);\n";
 
             in_main_ = true;
@@ -333,6 +335,8 @@ void Emitter::visit_program(ProgramNode &node) {
                 has_return = dynamic_cast<ReturnStmt*>(main_stmts.back()) != NULL;
             }
             if (!has_return) {
+                indent();
+                out_ << "smelt_gc_scope_exit();\n";
                 indent();
                 out_ << "smelt_gc_free_all();\n";
                 indent();
@@ -986,6 +990,13 @@ void Emitter::visit_lambda_expr(LambdaExpr &node) {
 }
 
 void Emitter::visit_block_stmt(BlockStmt &node) {
+    // Only add scope markers for nested blocks in main function
+    // Function bodies don't need separate scope tracking
+    if (in_main_) {
+        indent();
+        out_ << "smelt_gc_scope_enter();\n";
+    }
+
     indent();
     out_ << "{\n";
     indent_level_++;
@@ -995,6 +1006,11 @@ void Emitter::visit_block_stmt(BlockStmt &node) {
     indent_level_--;
     indent();
     out_ << "}\n";
+
+    if (in_main_) {
+        indent();
+        out_ << "smelt_gc_scope_exit();\n";
+    }
 }
 
 void Emitter::visit_expr_stmt(ExprStmt &node) {
@@ -1073,6 +1089,13 @@ void Emitter::visit_var_decl(VarDecl &node) {
         node.initializer->accept(*this);
     }
     out_ << ";\n";
+
+    // Register pointer types with GC for scope-aware tracking
+    if (c_type.find("*") != std::string::npos) {
+        indent();
+        out_ << "smelt_gc_register_var((void**)&" << node.name.lexeme << ");\n";
+    }
+
     // Store C type for consistency
     var_types_[node.name.lexeme] = type.empty() ? "int" : to_c_type(type);
 }
