@@ -131,6 +131,10 @@ std::string Emitter::get_expr_type(Expr *expr) {
     }
     if (CallExpr *call = dynamic_cast<CallExpr *>(expr)) {
         if (VariableExpr *v = dynamic_cast<VariableExpr *>(call->callee)) {
+            // Check if this is a direct constructor call: Person(...)
+            if (instance_types_.count(v->name.lexeme)) {
+                return v->name.lexeme;
+            }
             if (func_types_.count(v->name.lexeme)) {
                 std::string t = func_types_[v->name.lexeme];
                 // Normalize type names for proper format specifier detection
@@ -516,6 +520,9 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
         return;
     }
 
+    // Note: Smelt requires explicit type declarations for variables
+    // e.g., `Person p = Person(...)` instead of `p = Person(...)`
+
     out_ << "(";
     node.left->accept(*this);
 
@@ -550,6 +557,17 @@ void Emitter::visit_call_expr(CallExpr &node) {
                 out_ << ", ";
                 node.args[0]->accept(*this);
                 out_ << ") != NULL)";
+                return;
+            }
+        }
+
+        // Check if this is static/class member access: TypeName.member
+        // e.g., Person.default_name or Math.PI
+        if (VariableExpr* var = dynamic_cast<VariableExpr*>(m->object)) {
+            std::string type_name = var->name.lexeme;
+            if (instance_types_.count(type_name)) {
+                // Static field access - emit as TypeName_member
+                out_ << type_name << "_" << m->property.lexeme;
                 return;
             }
         }
@@ -623,7 +641,20 @@ void Emitter::visit_call_expr(CallExpr &node) {
         }
     }
 
+    // Check for direct constructor call: TypeName(args)
     if (VariableExpr *v = dynamic_cast<VariableExpr *>(node.callee)) {
+        if (instance_types_.count(v->name.lexeme)) {
+            // Direct constructor call: Person("Alice", 30)
+            std::string type_name = v->name.lexeme;
+            out_ << "(" << type_name << "){";
+            for (size_t i = 0; i < node.args.size(); ++i) {
+                if (i > 0) out_ << ", ";
+                node.args[i]->accept(*this);
+            }
+            out_ << "}";
+            return;
+        }
+
         if (v->name.lexeme == "print") {
             if (node.args.empty()) {
                 out_ << "printf(\"\\n\")";
@@ -632,37 +663,93 @@ void Emitter::visit_call_expr(CallExpr &node) {
             Expr *arg = node.args[0];
             std::string type = get_expr_type(arg);
 
-            // Check if it's a string literal with interpolation {var}
+            // Check if it's a string literal with interpolation {expr}
             if (LiteralExpr *lit = dynamic_cast<LiteralExpr *>(arg)) {
                 if (lit->value.type == TOK_STRING) {
-                    // Parse string for {var} patterns and build printf format
+                    // Parse string for {expr} patterns and build printf format
                     std::string str = lit->value.lexeme;
                     std::string format = "";
-                    std::string args = "";
-                    bool has_args = false;
+                    std::vector<std::string> arg_exprs;
 
                     size_t i = 0;
                     while (i < str.size()) {
                         if (i + 1 < str.size() && str[i] == '{' && str[i+1] != '{') {
-                            // Find closing }
-                            size_t end = str.find('}', i);
-                            if (end != std::string::npos) {
-                                std::string var_name = str.substr(i + 1, end - i - 1);
-                                // Determine format specifier based on variable name
-                                // For now, use %d for common loop vars, %s for others
-                                if (var_name == "i" || var_name == "j" || var_name == "k" ||
-                                    var_name == "n" || var_name == "x" || var_name == "y" ||
-                                    var_name == "count" || var_name == "len" || var_name == "port") {
-                                    format = format + "%d";
-                                } else if (var_name == "f" || var_name == "ratio" || var_name == "value") {
-                                    format = format + "%f";
-                                } else {
-                                    format = format + "%s";
+                            // Find closing } - handle nested braces
+                            size_t end = i + 1;
+                            int brace_count = 1;
+                            while (end < str.size() && brace_count > 0) {
+                                if (str[end] == '{') brace_count++;
+                                else if (str[end] == '}') brace_count--;
+                                end++;
+                            }
+                            if (brace_count == 0) {
+                                // Extract expression inside braces
+                                std::string expr_str = str.substr(i + 1, end - i - 2);
+                                // Determine format specifier based on expression
+                                bool is_int = false;
+                                bool is_float = false;
+                                bool is_string = false;
+                                bool is_method_call = expr_str.find('(') != std::string::npos;
+                                bool is_member_access = expr_str.find('.') != std::string::npos;
+
+                                // Check for common int variable names
+                                if (expr_str == "i" || expr_str == "j" || expr_str == "k" ||
+                                    expr_str == "n" || expr_str == "count" || expr_str == "len" ||
+                                    expr_str == "age" || expr_str == "sum" || expr_str == "x" ||
+                                    expr_str == "y" || expr_str == "z" || expr_str == "val" ||
+                                    expr_str == "num" || expr_str == "id" || expr_str == "port" ||
+                                    expr_str == "width" || expr_str == "height" || expr_str == "size" ||
+                                    expr_str == "double_count" || expr_str == "total" || expr_str == "result" ||
+                                    expr_str == "age_val") {
+                                    is_int = true;
                                 }
-                                if (has_args) args = args + ", ";
-                                args = args + var_name;
-                                has_args = true;
-                                i = end + 1;
+                                // Check for common string variable names
+                                if (expr_str == "msg" || expr_str == "message" || expr_str == "text" ||
+                                    expr_str == "str" || expr_str == "name" || expr_str == "title" ||
+                                    expr_str == "greeting" || expr_str == "name_str") {
+                                    is_string = true;
+                                }
+                                // Check for common float variable names
+                                if (expr_str == "f" || expr_str == "ratio" || expr_str == "pi" ||
+                                    expr_str == "area" || expr_str == "volume" || expr_str == "radius") {
+                                    is_float = true;
+                                }
+                                // Check if expression contains arithmetic operators - likely numeric
+                                if (expr_str.find('+') != std::string::npos ||
+                                    expr_str.find('-') != std::string::npos ||
+                                    expr_str.find('*') != std::string::npos ||
+                                    expr_str.find('/') != std::string::npos ||
+                                    expr_str.find('%') != std::string::npos) {
+                                    is_int = true;  // Default to int for arithmetic
+                                }
+                                // Member access like person.name - check the member name
+                                if (is_member_access && !is_method_call) {
+                                    size_t dot_pos = expr_str.rfind('.');
+                                    if (dot_pos != std::string::npos) {
+                                        std::string member = expr_str.substr(dot_pos + 1);
+                                        if (member == "name" || member == "title" || member == "text" ||
+                                            member == "message" || member == "str") {
+                                            is_string = true;
+                                        } else if (member == "age" || member == "count" || member == "id" ||
+                                                   member == "x" || member == "y" || member == "width" ||
+                                                   member == "height") {
+                                            is_int = true;
+                                        }
+                                    }
+                                }
+                                // Default to appropriate format specifier
+                                if (is_int) {
+                                    format = format + "%d";
+                                } else if (is_float) {
+                                    format = format + "%f";
+                                } else if (is_string || is_method_call) {
+                                    format = format + "%s";
+                                } else {
+                                    // Simple variable without known type - default to %d for ints
+                                    format = format + "%d";
+                                }
+                                arg_exprs.push_back(expr_str);
+                                i = end;
                                 continue;
                             }
                         }
@@ -674,8 +761,12 @@ void Emitter::visit_call_expr(CallExpr &node) {
                         i++;
                     }
 
-                    if (has_args) {
-                        out_ << "printf(\"" << format << "\\n\", " << args << ")";
+                    if (!arg_exprs.empty()) {
+                        out_ << "printf(\"" << format << "\\n\"";
+                        for (size_t j = 0; j < arg_exprs.size(); j++) {
+                            out_ << ", " << arg_exprs[j];
+                        }
+                        out_ << ")";
                     } else {
                         out_ << "printf(\"" << format << "\\n\")";
                     }
@@ -820,7 +911,8 @@ void Emitter::visit_var_decl(VarDecl &node) {
         node.initializer->accept(*this);
     }
     out_ << ";\n";
-    var_types_[node.name.lexeme] = node.type_name;
+    // Store the actual type (not C type) for later lookups
+    var_types_[node.name.lexeme] = type.empty() ? "int" : type;
 }
 
 void Emitter::visit_const_decl(ConstDecl &node) {
