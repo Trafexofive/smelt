@@ -188,6 +188,17 @@ std::string Emitter::get_expr_type(Expr *expr) {
             }
         }
     }
+    // Handle array access: arr[index]
+    if (BinaryExpr *bin = dynamic_cast<BinaryExpr *>(expr)) {
+        if (bin->op.type == TOK_LBRACKET) {
+            // Array access - get element type from array type
+            std::string arr_type = get_expr_type(bin->left);
+            // Remove * to get element type
+            if (arr_type.size() > 0 && arr_type[arr_type.size()-1] == '*') {
+                return arr_type.substr(0, arr_type.size() - 1);
+            }
+        }
+    }
     // String concatenation returns str
     if (BinaryExpr *bin = dynamic_cast<BinaryExpr *>(expr)) {
         if (bin->op.type == TOK_PLUS) {
@@ -711,6 +722,7 @@ void Emitter::visit_call_expr(CallExpr &node) {
             // Initialize members from args using instance_fields_ registry
             if (instance_fields_.count(type_name)) {
                 const std::vector<std::string>& fields = instance_fields_[type_name];
+                // TODO: Use instance_field_types_ for array field detection
                 for (size_t i = 0; i < node.args.size() && i < fields.size(); ++i) {
                     out_ << "__inst->" << fields[i] << " = ";
                     node.args[i]->accept(*this);
@@ -763,6 +775,8 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 // Check for method call pattern: Type.method(...)
                                 size_t dot_pos = expr_str.find('.');
                                 size_t paren_pos = expr_str.find('(');
+                                size_t bracket_pos = expr_str.find('[');
+
                                 if (dot_pos != std::string::npos && paren_pos != std::string::npos && paren_pos > dot_pos) {
                                     std::string type_name = expr_str.substr(0, dot_pos);
                                     std::string method_name = expr_str.substr(dot_pos + 1, paren_pos - dot_pos - 1);
@@ -775,8 +789,14 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                         else if (ret_type == "str") is_string = true;
                                     }
                                 }
+                                // Check for array access pattern: arr[index]
+                                else if (bracket_pos != std::string::npos) {
+                                    // Array access returns element type - assume int for MVP
+                                    // TODO: Proper type inference from array variable
+                                    is_int = true;
+                                }
                                 // Check for field access pattern: instance.field (no parentheses after dot)
-                                if (dot_pos != std::string::npos && paren_pos == std::string::npos) {
+                                else if (dot_pos != std::string::npos && paren_pos == std::string::npos) {
                                     std::string field_name = expr_str.substr(dot_pos + 1);
                                     // Check common field names
                                     if (field_name == "value" || field_name == "age" || field_name == "count" ||
@@ -933,14 +953,27 @@ void Emitter::visit_call_expr(CallExpr &node) {
 }
 
 void Emitter::visit_array_literal_expr(ArrayLiteralExpr &node) {
-    // Emit as compound literal: (int[]){1, 2, 3}
-    // For MVP, emit as simple initializer list that works in struct/function call context
-    out_ << "{";
-    for (size_t i = 0; i < node.elements.size(); ++i) {
-        if (i > 0) out_ << ", ";
-        node.elements[i]->accept(*this);
+    // Emit as GC-allocated array: ({ int* __arr = smelt_gc_alloc(sizeof(int) * N); __arr[0] = x; ...; __arr; })
+    if (node.elements.empty()) {
+        out_ << "NULL";
+        return;
     }
-    out_ << "}";
+
+    // Infer element type from first element
+    std::string elem_type = "int";  // Default
+    if (node.elements[0]) {
+        std::string t = get_expr_type(node.elements[0]);
+        if (t == "float" || t == "double") elem_type = "double";
+        else if (t == "str" || t == "const char*") elem_type = "const char*";
+    }
+
+    out_ << "({ " << elem_type << "* __arr = (" << elem_type << "*)smelt_gc_alloc(sizeof(" << elem_type << ") * " << node.elements.size() << "); ";
+    for (size_t i = 0; i < node.elements.size(); ++i) {
+        out_ << "__arr[" << i << "] = ";
+        node.elements[i]->accept(*this);
+        out_ << "; ";
+    }
+    out_ << "__arr; })";
 }
 
 void Emitter::visit_lambda_expr(LambdaExpr &node) {
@@ -1027,7 +1060,7 @@ void Emitter::visit_var_decl(VarDecl &node) {
                 }
             }
         }
-        // Fallback to get_expr_type
+        // Special handling for array literals: already inferred as pointer type
         if (type.empty()) {
             type = get_expr_type(node.initializer);
         }

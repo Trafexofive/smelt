@@ -433,12 +433,12 @@ static std::string infer_type_from_expr(Expr* expr) {
     }
 
     if (ArrayLiteralExpr* arr = dynamic_cast<ArrayLiteralExpr*>(expr)) {
-        // Infer array type from first element
+        // Infer array type from first element - return as pointer type
         if (!arr->elements.empty()) {
             std::string elem_type = infer_type_from_expr(arr->elements[0]);
-            return elem_type + "[]";
+            return elem_type + "*";
         }
-        return "int[]"; // default empty array
+        return "int*"; // default empty array
     }
 
     return "int"; // default
