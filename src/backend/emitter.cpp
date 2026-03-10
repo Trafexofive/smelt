@@ -596,7 +596,16 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
                     }
                     // Check for method call: obj.method(...)
                     else if (MemberExpr* member = dynamic_cast<MemberExpr*>(call->callee)) {
-                        std::string obj_type = get_expr_type(member->object);
+                        // Get object type, checking var_types_ first
+                        std::string obj_type = "";
+                        if (VariableExpr* obj_var = dynamic_cast<VariableExpr*>(member->object)) {
+                            if (var_types_.count(obj_var->name.lexeme)) {
+                                obj_type = var_types_[obj_var->name.lexeme];
+                            }
+                        }
+                        if (obj_type.empty()) {
+                            obj_type = get_expr_type(member->object);
+                        }
                         // Strip * suffix for pointer types
                         std::string base_type = obj_type;
                         if (base_type.size() > 0 && base_type[base_type.size()-1] == '*') {
@@ -608,6 +617,24 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
                             c_type = func_types_[method_key];
                             // Convert to C type
                             c_type = to_c_type(c_type);
+                        } else {
+                            // Try alternative: maybe base_type needs to be looked up differently
+                            // Check if base_type is in instance_types_
+                            if (instance_types_.count(base_type)) {
+                                // Try again with confirmed instance type
+                                std::string retry_key = base_type + "_" + member->property.lexeme;
+                                if (func_types_.count(retry_key)) {
+                                    c_type = func_types_[retry_key];
+                                    c_type = to_c_type(c_type);
+                                }
+                            }
+                            // If still not found, check if it returns an instance by convention
+                            // Methods returning instances typically have capital letter return types
+                            std::string ret_type = func_types_[method_key];  // May be empty
+                            if (!ret_type.empty() && ret_type.size() > 0 &&
+                                ret_type[0] >= 'A' && ret_type[0] <= 'Z') {
+                                c_type = to_c_type(ret_type);
+                            }
                         }
                     }
                 }
@@ -650,13 +677,18 @@ void Emitter::visit_unary_expr(UnaryExpr &node) {
 
 void Emitter::visit_call_expr(CallExpr &node) {
     if (MemberExpr* m = dynamic_cast<MemberExpr*>(node.callee)) {
-        std::string obj_type = get_expr_type(m->object);
+        std::string obj_type = "";
 
-        // Check if object is a variable - if so, get its actual type from var_types_
+        // Check if object is a variable - get its type from var_types_ first
         if (VariableExpr* var = dynamic_cast<VariableExpr*>(m->object)) {
             if (var_types_.count(var->name.lexeme)) {
                 obj_type = var_types_[var->name.lexeme];
             }
+        }
+
+        // Fallback to get_expr_type if var_types_ didn't have it
+        if (obj_type.empty()) {
+            obj_type = get_expr_type(m->object);
         }
 
         // Handle string method calls (e.g., line.contains("/nick"))
@@ -985,6 +1017,14 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                         method_name += expr[i];
                                     }
                                 }
+                                // Look up actual type if type_name is a variable
+                                std::string actual_type = type_name;
+                                if (var_types_.count(type_name)) {
+                                    std::string var_type = var_types_[type_name];
+                                    if (var_type.size() > 0 && var_type[var_type.size()-1] == '*') {
+                                        actual_type = var_type.substr(0, var_type.size() - 1);
+                                    }
+                                }
                                 // Append everything before the type name
                                 result += expr.substr(pos, type_end + 1 - pos);
                                 // Find closing paren
@@ -992,7 +1032,12 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 std::string args = "";
                                 if (close_paren != std::string::npos) {
                                     args = expr.substr(paren_pos + 1, close_paren - paren_pos - 1);
-                                    result += type_name + "_" + method_name + "(" + args + ")";
+                                    // Emit as actual_type_method_name(type_name, args)
+                                    result += actual_type + "_" + method_name + "(" + type_name;
+                                    if (!args.empty()) {
+                                        result += ", " + args;
+                                    }
+                                    result += ")";
                                     pos = close_paren + 1;
                                 } else {
                                     // Malformed, just append
