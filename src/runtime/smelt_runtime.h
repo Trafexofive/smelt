@@ -26,7 +26,19 @@ void smelt_gc_stats(void);
 // ============================================================================
 // Strings
 // ============================================================================
-typedef const char* smelt_str;
+typedef struct { char* data; int len; } smelt_str;
+smelt_str smelt_str_from_cstr(const char* s);
+smelt_str smelt_str_copy_n(const char* s, size_t n);
+void smelt_str_free(smelt_str* s);
+int smelt_str_contains_cstr(const smelt_str* s, const char* needle);
+smelt_str smelt_str_upper(const smelt_str* s);
+smelt_str smelt_str_lower(const smelt_str* s);
+int smelt_str_len_cstr(const char* s);
+char smelt_str_char_at_cstr(const char* s, int idx);
+smelt_str smelt_str_substr_cstr(const char* s, int start, int len);
+int smelt_str_contains_cstr_raw(const char* haystack, const char* needle);
+char* smelt_str_upper_cstr(const char* s);
+char* smelt_str_lower_cstr(const char* s);
 char* smelt_str_concat_raw(const char* a, const char* b);
 int smelt_str_eq_raw(const char* a, const char* b);
 char* smelt_str_format_int(int val);
@@ -42,9 +54,6 @@ char* smelt_str_itoa(int val, char* buf, int buf_size);
 int smelt_str_len(const char* s);
 int smelt_str_char_at(const char* s, int idx);
 char* smelt_str_join(const char** parts, int count, const char* sep);
-int smelt_str_contains_cstr_raw(const char* haystack, const char* needle);
-char* smelt_str_upper_cstr(const char* s);
-char* smelt_str_lower_cstr(const char* s);
 
 // ============================================================================
 // Maps

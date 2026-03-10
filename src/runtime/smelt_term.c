@@ -203,10 +203,8 @@ void term_box_v(void)  { fputs(BOX_V, stdout); }
 // ============================================================================
 // Output
 // ============================================================================
-void term_putc(const char* s) {
-    if (s && s[0]) {
-        putchar(s[0]);
-    }
+void term_putc(char c) {
+    putchar(c);
 }
 
 void term_puts(const char* s) {
