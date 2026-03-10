@@ -54,27 +54,22 @@ static const char* BG[] = {
 // ============================================================================
 static struct termios g_orig_termios;
 static int g_saved = 0;
-static int g_sig_received = 0;
 
-// Signal handler for cleanup
+// Signal handler for cleanup - restore terminal and exit
 static void term_signal_handler(int sig) {
-    (void)sig;  // Just need to know a signal was received
-    g_sig_received = 1;
-}
-
-// Cleanup on exit (including signals)
-static void term_cleanup(void) {
+    // Restore terminal immediately
     if (g_saved) {
         tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_orig_termios);
-        fputs(ANSI_SHOW, stdout);
-        fputs(ANSI_RESET, stdout);
+        fputs("\033[?25h", stdout);  // Show cursor
+        fputs("\033[0m", stdout);     // Reset colors
+        fputs("\r\n", stdout);        // Newline
         fflush(stdout);
         g_saved = 0;
     }
-    if (g_sig_received) {
-        signal(SIGINT, SIG_DFL);
-        raise(SIGINT);
-    }
+
+    // Reset handler and re-raise signal
+    signal(sig, SIG_DFL);
+    raise(sig);
 }
 
 // ============================================================================
@@ -101,12 +96,9 @@ void term_enter_raw(void) {
     fputs(ANSI_HIDE, stdout);
     fflush(stdout);
 
-    // Setup signal handlers
+    // Setup signal handlers for clean exit
     signal(SIGINT, term_signal_handler);
     signal(SIGTERM, term_signal_handler);
-
-    // Register cleanup
-    atexit(term_cleanup);
 }
 
 void term_exit_raw(void) {
