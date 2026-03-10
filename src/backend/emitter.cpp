@@ -677,6 +677,20 @@ void Emitter::visit_unary_expr(UnaryExpr &node) {
 
 void Emitter::visit_call_expr(CallExpr &node) {
     if (MemberExpr* m = dynamic_cast<MemberExpr*>(node.callee)) {
+        // Check if this is module.function() call (e.g., term.term_fg())
+        if (VariableExpr* var = dynamic_cast<VariableExpr*>(m->object)) {
+            if (imported_modules_.count(var->name.lexeme)) {
+                // This is a module function call - emit as C function
+                out_ << m->property.lexeme << "(";
+                for (size_t i = 0; i < node.args.size(); ++i) {
+                    if (i > 0) out_ << ", ";
+                    node.args[i]->accept(*this);
+                }
+                out_ << ")";
+                return;
+            }
+        }
+
         std::string obj_type = "";
 
         // Check if object is a variable - get its type from var_types_ first
@@ -745,13 +759,13 @@ void Emitter::visit_call_expr(CallExpr &node) {
         if (base_type != "int" && base_type != "str") { // It's an instance!
             // Check if this is a constructor call: TypeName.new(args)
             if (m->property.lexeme == "new") {
-                // Emit struct initializer with cast: (TypeName){ arg1, arg2, ... }
-                out_ << "(" << base_type << "){";
+                // Emit constructor function call: TypeName_new(arg1, arg2, ...)
+                out_ << base_type << "_new(";
                 for (size_t i = 0; i < node.args.size(); ++i) {
                     if (i > 0) out_ << ", ";
                     node.args[i]->accept(*this);
                 }
-                out_ << "}";
+                out_ << ")";
                 return;
             }
 
@@ -1174,16 +1188,45 @@ void Emitter::visit_var_decl(VarDecl &node) {
         type = type.substr(0, bracket);
     }
 
-    // Type inference: if type is empty, infer from initializer
-    if (type.empty() && node.initializer) {
-        // Special handling for constructor calls: Person(...)
+    // Type inference: if type is empty or default, infer from initializer
+    // Also handle constructor-typed variables (type name without *)
+    bool is_constructor_type = (type.size() > 0 && type[0] >= 'A' && type[0] <= 'Z' && instance_types_.count(type));
+
+    if ((type.empty() || type == "int" || is_constructor_type) && node.initializer) {
+        // Special handling for constructor calls: Person(...) or Person.new(...)
         if (CallExpr* call = dynamic_cast<CallExpr*>(node.initializer)) {
+            std::string type_name = "";
+
+            // Check for direct constructor: Person(...)
             if (VariableExpr* callee = dynamic_cast<VariableExpr*>(call->callee)) {
                 std::string name = callee->name.lexeme;
-                // Check if callee name starts with capital letter (convention for types)
                 if (name.size() > 0 && name[0] >= 'A' && name[0] <= 'Z') {
-                    type = name + "*";
+                    type_name = name;
                 }
+            }
+            // Check for constructor method: Person.new(...)
+            else if (MemberExpr* member = dynamic_cast<MemberExpr*>(call->callee)) {
+                if (member->property.lexeme == "new") {
+                    if (VariableExpr* obj = dynamic_cast<VariableExpr*>(member->object)) {
+                        std::string name = obj->name.lexeme;
+                        if (name.size() > 0 && name[0] >= 'A' && name[0] <= 'Z') {
+                            type_name = name;
+                        }
+                    }
+                }
+            }
+
+            if (type_name != "") {
+                // Constructors return by value, not pointer - use raw type name
+                // Emit struct type directly (not pointer)
+                out_ << type_name << " " << node.name.lexeme << array_suffix;
+                if (node.initializer) {
+                    out_ << " = ";
+                    node.initializer->accept(*this);
+                }
+                out_ << ";\n";
+                var_types_[node.name.lexeme] = type_name;
+                return;
             }
         }
         // Special handling for array literals: already inferred as pointer type
@@ -1390,24 +1433,25 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
 
     for (size_t i = 0; i < node.members.size(); ++i) {
         if (FuncDecl* fd = dynamic_cast<FuncDecl*>(node.members[i])) {
-            // Skip constructor functions - they are emitted as struct initializers
-            if (fd->name.lexeme == "new") {
-                continue;
-            }
+            // Emit constructor functions (new) as regular functions that return struct by value
+            bool is_constructor = (fd->name.lexeme == "new");
 
             // Convert operator symbols to valid C function names
             std::string safe_name = fd->name.lexeme;
             bool is_operator = false;
-            if (safe_name == "+") { safe_name = "add"; is_operator = true; }
-            else if (safe_name == "-") { safe_name = "sub"; is_operator = true; }
-            else if (safe_name == "*") { safe_name = "mul"; is_operator = true; }
-            else if (safe_name == "/") { safe_name = "div"; is_operator = true; }
-            else if (safe_name == "==") { safe_name = "eq"; is_operator = true; }
-            else if (safe_name == "!=") { safe_name = "neq"; is_operator = true; }
-            else if (safe_name == "<") { safe_name = "lt"; is_operator = true; }
-            else if (safe_name == ">") { safe_name = "gt"; is_operator = true; }
-            else if (safe_name == "<=") { safe_name = "le"; is_operator = true; }
-            else if (safe_name == ">=") { safe_name = "ge"; is_operator = true; }
+
+            if (!is_constructor) {
+                if (safe_name == "+") { safe_name = "add"; is_operator = true; }
+                else if (safe_name == "-") { safe_name = "sub"; is_operator = true; }
+                else if (safe_name == "*") { safe_name = "mul"; is_operator = true; }
+                else if (safe_name == "/") { safe_name = "div"; is_operator = true; }
+                else if (safe_name == "==") { safe_name = "eq"; is_operator = true; }
+                else if (safe_name == "!=") { safe_name = "neq"; is_operator = true; }
+                else if (safe_name == "<") { safe_name = "lt"; is_operator = true; }
+                else if (safe_name == ">") { safe_name = "gt"; is_operator = true; }
+                else if (safe_name == "<=") { safe_name = "le"; is_operator = true; }
+                else if (safe_name == ">=") { safe_name = "ge"; is_operator = true; }
+            }
 
             // Register method for type inference and operator overloading
             std::string method_key = node.name.lexeme + "_" + safe_name;
@@ -1424,21 +1468,33 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
             // Check if return type is an instance type
             bool returns_instance = instance_types_.count(fd->return_type) > 0;
 
-            // For instance returns, return pointer directly (consistent with constructors)
-            out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
+            // For constructors, return struct by value (not pointer)
+            // For other methods with instance return, return pointer
+            if (is_constructor) {
+                out_ << node.name.lexeme << " " << node.name.lexeme << "_new(";
+            } else if (returns_instance) {
+                out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
+            } else {
+                out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
+            }
 
             for (size_t j = 0; j < fd->params.size(); ++j) {
                 if (j > 0) out_ << ", ";
                 std::string ptype = to_c_type(fd->params[j].type_name);
                 std::string pname = fd->params[j].name.lexeme;
 
-                // Handle self parameter - convert to instance pointer
-                if (fd->params[j].type_name == "self" || fd->params[j].type_name == node.name.lexeme) {
-                    ptype = node.name.lexeme + "*";
+                // For constructors, don't emit 'self' parameter
+                if (is_constructor && (fd->params[j].type_name == "self" || fd->params[j].type_name == node.name.lexeme)) {
+                    continue;  // Skip self parameter in constructor
                 }
-                // Handle other instance type parameters - convert to pointer
+
+                // Handle self parameter - use value type (not pointer) for MVP
+                if (fd->params[j].type_name == "self" || fd->params[j].type_name == node.name.lexeme) {
+                    ptype = node.name.lexeme;  // Value type, not pointer
+                }
+                // Handle other instance type parameters - also use value type
                 else if (instance_types_.count(fd->params[j].type_name)) {
-                    ptype = fd->params[j].type_name + "*";
+                    ptype = fd->params[j].type_name;  // Value type, not pointer
                 }
 
                 out_ << ptype << " " << pname;
@@ -1446,17 +1502,39 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
             }
             out_ << ") \n";
             if (fd->body) {
-                // Register self as a variable of instance pointer type
-                for (size_t j = 0; j < fd->params.size(); ++j) {
-                    if (fd->params[j].type_name == "self") {
-                        var_types_[fd->params[j].name.lexeme] = node.name.lexeme + "*";
-                    }
-                }
                 // Emit function body
                 out_ << "{\n";
                 indent_level_++;
-                returns_instance_ = returns_instance;
+
+                // For constructors, create local return variable and self pointer
+                if (is_constructor) {
+                    indent();
+                    out_ << node.name.lexeme << " __result;\n";
+                    indent();
+                    out_ << node.name.lexeme << "* self = &__result;\n";
+                    indent();
+                    out_ << "memset(self, 0, sizeof(__result));\n";
+                    // Register self as pointer for constructor body
+                    var_types_["self"] = node.name.lexeme + "*";
+                } else {
+                    // Register self as value type for method body
+                    for (size_t j = 0; j < fd->params.size(); ++j) {
+                        if (fd->params[j].type_name == "self") {
+                            var_types_[fd->params[j].name.lexeme] = node.name.lexeme;
+                        }
+                    }
+                }
+
+                returns_instance_ = returns_instance && !is_constructor;
                 fd->body->accept(*this);
+
+                // For constructors, return the result
+                if (is_constructor) {
+                    indent();
+                    out_ << "return __result;\n";
+                    var_types_.erase("self");
+                }
+
                 indent_level_--;
                 out_ << "}\n";
                 returns_instance_ = false;
