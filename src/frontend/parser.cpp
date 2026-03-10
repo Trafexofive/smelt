@@ -103,8 +103,37 @@ StatementNode* Parser::parse_statement() {
     if (match(TOK_KW_IF)) return parse_if_stmt();
     if (match(TOK_KW_WHILE)) return parse_while_stmt();
     if (match(TOK_KW_RETURN)) return parse_return_stmt();
+
+    // Check for map literal: {key: value} or {"key": value}
+    if (check(TOK_LBRACE)) {
+        // Look ahead to see if this is a map literal
+        int save_pos = pos_;
+        advance();  // consume {
+        bool is_map = false;
+        if (check(TOK_STRING) || check(TOK_IDENT)) {
+            // Check if followed by :
+            int check_pos = pos_;
+            advance();  // consume key
+            if (check(TOK_COLON)) {
+                is_map = true;
+            }
+            pos_ = check_pos;  // restore
+        }
+        pos_ = save_pos;  // restore
+
+        if (is_map) {
+            // Parse as expression statement with map literal
+            Expr* expr = parse_expression();
+            match(TOK_SEMICOLON);
+            return new ExprStmt(expr);
+        }
+
+        // Not a map, parse as block
+        if (match(TOK_LBRACE)) return parse_block();
+    }
+
     if (match(TOK_LBRACE)) return parse_block();
-    
+
     // Skip others for now
     if (match(TOK_KW_FOR)) return parse_for_stmt();
     if (match(TOK_KW_LOOP)) return parse_loop_stmt();
@@ -441,6 +470,11 @@ static std::string infer_type_from_expr(Expr* expr) {
         return "int*"; // default empty array
     }
 
+    if (MapLiteralExpr* map = dynamic_cast<MapLiteralExpr*>(expr)) {
+        // Maps are smelt_map_t*
+        return "smelt_map_t*";
+    }
+
     return "int"; // default
 }
 
@@ -451,26 +485,41 @@ StatementNode* Parser::parse_var_or_expr_stmt() {
 
     if (is_type_start()) {
         int save = pos_;
-        std::string type_name = parse_type();
+        // Check if this looks like an array/map access expression (ident followed by [)
+        // If so, don't try to parse as type declaration
+        bool is_expr_not_type = false;
         if (check(TOK_IDENT)) {
-             Token name = advance();
-             // Check if variable already exists in scope
-             if (is_var_declared(name.lexeme)) {
-                 // This is an assignment, not a declaration
-                 pos_ = save;  // Backtrack
-                 Expr* expr = parse_expression();
-                 match(TOK_SEMICOLON);
-                 return new ExprStmt(expr);
-             }
-             if (match(TOK_EQUAL)) {
-                 Expr* init = parse_expression();
+            int check_pos = pos_;
+            advance();  // consume ident
+            if (check(TOK_LBRACKET)) {
+                // This is likely expr[index], not a type declaration
+                is_expr_not_type = true;
+            }
+            pos_ = check_pos;  // Restore to ident
+        }
+
+        if (!is_expr_not_type) {
+            std::string type_name = parse_type();
+            if (check(TOK_IDENT)) {
+                 Token name = advance();
+                 // Check if variable already exists in scope
+                 if (is_var_declared(name.lexeme)) {
+                     // This is an assignment, not a declaration
+                     pos_ = save;  // Backtrack
+                     Expr* expr = parse_expression();
+                     match(TOK_SEMICOLON);
+                     return new ExprStmt(expr);
+                 }
+                 if (match(TOK_EQUAL)) {
+                     Expr* init = parse_expression();
+                     match(TOK_SEMICOLON);
+                     declare_var(name.lexeme);
+                     return new VarDecl(name, type_name, init);
+                 }
                  match(TOK_SEMICOLON);
                  declare_var(name.lexeme);
-                 return new VarDecl(name, type_name, init);
-             }
-             match(TOK_SEMICOLON);
-             declare_var(name.lexeme);
-             return new VarDecl(name, type_name, NULL);
+                 return new VarDecl(name, type_name, NULL);
+            }
         }
         pos_ = save;
     }
@@ -1016,6 +1065,37 @@ Expr* Parser::parse_primary() {
         }
         consume(TOK_RBRACKET, "Expect ']' after array literal.");
         return new ArrayLiteralExpr(elements);
+    }
+
+    // Map literal: {"key": value, ...}
+    if (match(TOK_LBRACE)) {
+        MapLiteralExpr* map_expr = new MapLiteralExpr();
+        if (!check(TOK_RBRACE)) {
+            do {
+                // Parse key (must be string or identifier)
+                std::string key;
+                if (check(TOK_STRING)) {
+                    advance();
+                    // Lexer already strips quotes, use lexeme as-is
+                    key = previous().lexeme;
+                } else if (check(TOK_IDENT)) {
+                    advance();
+                    key = previous().lexeme;
+                } else {
+                    error_here(peek(), "Expect string or identifier as map key.");
+                    break;
+                }
+
+                // Expect colon
+                consume(TOK_COLON, "Expect ':' after map key.");
+
+                // Parse value
+                Expr* value = parse_expression();
+                map_expr->entries.push_back(std::make_pair(key, value));
+            } while (match(TOK_COMMA));
+        }
+        consume(TOK_RBRACE, "Expect '}' after map literal.");
+        return map_expr;
     }
 
     error_here(peek(), "Expect expression.");

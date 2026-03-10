@@ -27,6 +27,7 @@ public:
     virtual void visit_unary_expr(UnaryExpr& node);
     virtual void visit_call_expr(CallExpr& node);
     virtual void visit_array_literal_expr(ArrayLiteralExpr& node);
+    virtual void visit_map_literal_expr(MapLiteralExpr& node);
     virtual void visit_lambda_expr(LambdaExpr& node);
     virtual void visit_block_stmt(BlockStmt& node);
     virtual void visit_expr_stmt(ExprStmt& node);

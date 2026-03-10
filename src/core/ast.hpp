@@ -79,6 +79,18 @@ struct ArrayLiteralExpr : Expr {
     void accept(Visitor& v);
 };
 
+struct MapLiteralExpr : Expr {
+    std::vector<std::pair<std::string, Expr*> > entries;  // key-value pairs
+
+    MapLiteralExpr() {}
+    ~MapLiteralExpr() {
+        for (size_t i = 0; i < entries.size(); ++i) {
+            delete entries[i].second;
+        }
+    }
+    void accept(Visitor& v);
+};
+
 // Statements
 
 struct StatementNode : Node {
@@ -293,6 +305,7 @@ struct Visitor {
     virtual void visit_unary_expr(UnaryExpr& node) = 0;
     virtual void visit_call_expr(CallExpr& node) = 0;
     virtual void visit_array_literal_expr(ArrayLiteralExpr& node) = 0;
+    virtual void visit_map_literal_expr(MapLiteralExpr& node) = 0;
     virtual void visit_lambda_expr(LambdaExpr& node) = 0;
     virtual void visit_block_stmt(BlockStmt& node) = 0;
     virtual void visit_expr_stmt(ExprStmt& node) = 0;

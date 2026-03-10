@@ -54,6 +54,10 @@ void ArrayLiteralExpr::accept(Visitor& v) {
     v.visit_array_literal_expr(*this);
 }
 
+void MapLiteralExpr::accept(Visitor& v) {
+    v.visit_map_literal_expr(*this);
+}
+
 void LambdaExpr::accept(Visitor& v) {
     v.visit_lambda_expr(*this);
 }

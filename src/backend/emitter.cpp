@@ -216,6 +216,10 @@ std::string Emitter::get_expr_type(Expr *expr) {
         }
         return "int*";
     }
+    // Handle map literals: {"key": value, ...}
+    if (MapLiteralExpr *map = dynamic_cast<MapLiteralExpr *>(expr)) {
+        return "smelt_map_t*";
+    }
     // Handle member access: obj.field
     if (MemberExpr *m = dynamic_cast<MemberExpr *>(expr)) {
         // Get object type
@@ -278,6 +282,7 @@ void Emitter::visit_program(ProgramNode &node) {
     out_ << "#include <string.h>\n";
     out_ << "#include \"smelt_str.h\"\n";
     out_ << "#include \"smelt_gc.h\"\n";
+    out_ << "#include \"smelt_map.h\"\n";
 
     // First pass: emit extern blocks (they contain #include directives)
     for (size_t i = 0; i < node.statements.size(); ++i) {
@@ -577,17 +582,57 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
         return;
     }
 
-    // Handle array indexing: arr[index]
+    // Handle array indexing: arr[index] or map["key"]
     if (node.op.type == TOK_LBRACKET) {
-        node.left->accept(*this);
-        out_ << "[";
-        node.right->accept(*this);
-        out_ << "]";
+        // Check if index is an identifier (map key) or expression (array index)
+        bool is_map_key = dynamic_cast<VariableExpr*>(node.right) != NULL;
+
+        if (is_map_key) {
+            // Map access: m[key] → smelt_map_get_int(m, "key")
+            VariableExpr* key_expr = dynamic_cast<VariableExpr*>(node.right);
+            out_ << "smelt_map_get_int(";
+            node.left->accept(*this);
+            out_ << ", \"" << key_expr->name.lexeme << "\")";
+        } else {
+            // Array access: arr[index] → arr[index]
+            node.left->accept(*this);
+            out_ << "[";
+            node.right->accept(*this);
+            out_ << "]";
+        }
         return;
     }
 
     // Handle assignment with implicit type declaration
     if (node.op.type == TOK_EQUAL) {
+        // Check for map/array element assignment: arr[index] = value or map["key"] = value
+        if (BinaryExpr* index_expr = dynamic_cast<BinaryExpr*>(node.left)) {
+            if (index_expr->op.type == TOK_LBRACKET) {
+                // Check if index is an identifier (map key) or expression (array index)
+                bool is_map_key = dynamic_cast<VariableExpr*>(index_expr->right) != NULL;
+
+                if (is_map_key) {
+                    // Map assignment: map[key] = value → smelt_map_set_int(map, "key", value)
+                    VariableExpr* key_expr = dynamic_cast<VariableExpr*>(index_expr->right);
+                    out_ << "smelt_map_set_int(";
+                    index_expr->left->accept(*this);
+                    out_ << ", \"" << key_expr->name.lexeme << "\", ";
+                    node.right->accept(*this);
+                    out_ << ");";
+                    return;
+                } else {
+                    // Array assignment: arr[index] = value
+                    index_expr->left->accept(*this);
+                    out_ << "[";
+                    index_expr->right->accept(*this);
+                    out_ << "] = ";
+                    node.right->accept(*this);
+                    out_ << ";";
+                    return;
+                }
+            }
+        }
+
         if (VariableExpr* var = dynamic_cast<VariableExpr*>(node.left)) {
             // Check if variable is already declared
             if (!var_types_.count(var->name.lexeme) && !args_field_types_.count(var->name.lexeme)) {
@@ -1005,6 +1050,30 @@ void Emitter::visit_call_expr(CallExpr &node) {
                             out_ << ", ";
                             // Convert Smelt expressions to C
                             std::string expr = arg_exprs[j];
+
+                            // Handle map access: m[key] → smelt_map_get_int(m, "key")
+                            size_t bracket_pos = expr.find('[');
+                            if (bracket_pos != std::string::npos) {
+                                // Check if this looks like map access (identifier[identifier])
+                                size_t close_bracket = expr.find(']', bracket_pos);
+                                if (close_bracket != std::string::npos) {
+                                    std::string map_name = expr.substr(0, bracket_pos);
+                                    std::string key = expr.substr(bracket_pos + 1, close_bracket - bracket_pos - 1);
+                                    // Check if key is a simple identifier (not an expression)
+                                    bool is_simple_key = true;
+                                    for (size_t i = 0; i < key.size(); i++) {
+                                        if (!isalnum(key[i]) && key[i] != '_') {
+                                            is_simple_key = false;
+                                            break;
+                                        }
+                                    }
+                                    if (is_simple_key && !key.empty()) {
+                                        out_ << "smelt_map_get_int(" << map_name << ", \"" << key << "\")";
+                                        continue;
+                                    }
+                                }
+                            }
+
                             // Handle method calls with possible operators: Type.method(args) + var -> Type_method(args) + var
                             // Find all method call patterns and convert them
                             std::string result = "";
@@ -1129,6 +1198,35 @@ void Emitter::visit_array_literal_expr(ArrayLiteralExpr &node) {
         out_ << "; ";
     }
     out_ << "__arr; })";
+}
+
+void Emitter::visit_map_literal_expr(MapLiteralExpr &node) {
+    // Emit as GC-allocated map: ({ smelt_map_t* __map = smelt_map_new(16); smelt_map_set(__map, "key", value); ...; __map; })
+    if (node.entries.empty()) {
+        out_ << "smelt_map_new(16)";
+        return;
+    }
+
+    out_ << "({ smelt_map_t* __map = smelt_map_new(16); ";
+    for (size_t i = 0; i < node.entries.size(); ++i) {
+        std::string key = node.entries[i].first;
+        Expr* value = node.entries[i].second;
+
+        // Check value type to determine set function
+        std::string val_type = get_expr_type(value);
+        if (val_type == "int") {
+            // Integer value
+            out_ << "smelt_map_set_int(__map, \"" << key << "\", ";
+            value->accept(*this);
+            out_ << "); ";
+        } else {
+            // Pointer value
+            out_ << "smelt_map_set(__map, \"" << key << "\", ";
+            value->accept(*this);
+            out_ << "); ";
+        }
+    }
+    out_ << "__map; })";
 }
 
 void Emitter::visit_lambda_expr(LambdaExpr &node) {
