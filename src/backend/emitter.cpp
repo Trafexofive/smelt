@@ -851,6 +851,18 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                     search_pos = close_bracket + 1;
                                 }
                             }
+
+                            // Handle len() builtin
+                            if (result.find("len(") == 0) {
+                                // Extract argument: len(arg) -> smelt_str_len(arg)
+                                size_t paren_start = result.find('(');
+                                size_t paren_end = result.rfind(')');
+                                if (paren_start != std::string::npos && paren_end != std::string::npos) {
+                                    std::string arg = result.substr(paren_start + 1, paren_end - paren_start - 1);
+                                    result = "smelt_str_len(" + arg + ")";
+                                }
+                            }
+
                             out_ << result;
                         }
                         out_ << ")";
@@ -873,6 +885,16 @@ void Emitter::visit_call_expr(CallExpr &node) {
             }
             out_ << ")";
             return;
+        }
+
+        // Built-in len() function
+        if (v->name.lexeme == "len") {
+            if (!node.args.empty()) {
+                out_ << "smelt_str_len(";
+                node.args[0]->accept(*this);
+                out_ << ")";
+                return;
+            }
         }
     }
 
