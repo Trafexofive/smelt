@@ -10,9 +10,10 @@
 #include <termios.h>
 #include <sys/ioctl.h>
 #include <sys/time.h>
+#include <signal.h>
 
 // ============================================================================
-// ANSI Escape Codes - Raw strings, no logic
+// ANSI Escape Codes
 // ============================================================================
 #define ESC "\033"
 #define CSI ESC "["
@@ -53,30 +54,59 @@ static const char* BG[] = {
 // ============================================================================
 static struct termios g_orig_termios;
 static int g_saved = 0;
+static int g_sig_received = 0;
+
+// Signal handler for cleanup
+static void term_signal_handler(int sig) {
+    (void)sig;  // Just need to know a signal was received
+    g_sig_received = 1;
+}
+
+// Cleanup on exit (including signals)
+static void term_cleanup(void) {
+    if (g_saved) {
+        tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_orig_termios);
+        fputs(ANSI_SHOW, stdout);
+        fputs(ANSI_RESET, stdout);
+        fflush(stdout);
+        g_saved = 0;
+    }
+    if (g_sig_received) {
+        signal(SIGINT, SIG_DFL);
+        raise(SIGINT);
+    }
+}
 
 // ============================================================================
 // Terminal setup
 // ============================================================================
 void term_enter_raw(void) {
     if (g_saved) return;
-    
+
     struct termios raw;
     tcgetattr(STDIN_FILENO, &g_orig_termios);
     raw = g_orig_termios;
-    
+
     raw.c_iflag &= ~(BRKINT | ICRNL | INPCK | ISTRIP | IXON);
     raw.c_oflag &= ~(OPOST);
     raw.c_cflag |= (CS8);
-    raw.c_lflag &= ~(ECHO | ICANON | IEXTEN | ISIG);
+    raw.c_lflag &= ~(ECHO | ICANON | IEXTEN);
+    // Keep ISIG so Ctrl+C works
     raw.c_cc[VMIN] = 0;
     raw.c_cc[VTIME] = 1;
-    
+
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
     g_saved = 1;
-    
+
     fputs(ANSI_HIDE, stdout);
     fflush(stdout);
-    atexit(term_exit_raw);
+
+    // Setup signal handlers
+    signal(SIGINT, term_signal_handler);
+    signal(SIGTERM, term_signal_handler);
+
+    // Register cleanup
+    atexit(term_cleanup);
 }
 
 void term_exit_raw(void) {

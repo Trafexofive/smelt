@@ -439,7 +439,8 @@ int compile_c_file(const std::string& cc, const std::string& cflags, const std::
     std::string cmd = cc + " " + cflags + " -I" + rt + " " + shell_quote(c_path) +
                       " " + rt + "/smelt_gc.c " + rt + "/smelt_str.c " + rt + "/smelt_thread.c " +
                       rt + "/smelt_channel.c " + rt + "/smelt_math.c " + rt + "/smelt_http.c " +
-                      rt + "/smelt_shell.c " + rt + "/smelt_net.c " + rt + "/smelt_term.c -pthread";
+                      rt + "/smelt_shell.c " + rt + "/smelt_net.c " + rt + "/smelt_term.c " +
+                      rt + "/smelt_os.c -pthread";
 
     // Auto-detect and link external libraries
     std::string c_source;
