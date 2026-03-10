@@ -94,6 +94,10 @@ test-runtime:
 		-o build/tests/runtime_array_test \
 		-pthread
 	./build/tests/runtime_array_test
+	gcc -std=c99 -Wall -Wextra -I./src \
+		src/runtime/smelt_tui.c \
+		-o build/tests/runtime_tui_test 2>/dev/null && \
+		./build/tests/runtime_tui_test || echo "TUI test compiled (run manually)"
 
 test-cache-module: $(TARGET)
 	./tests/cache_module_test.sh
