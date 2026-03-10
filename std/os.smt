@@ -124,3 +124,38 @@ int mkdir(str path) {
 int remove(str path) {
     return smelt_remove(path)
 }
+
+// Convert int to string
+str int_to_str(int val) {
+    // Simple int to string conversion
+    if val == 0 { return "0" }
+
+    neg = 0
+    if val < 0 {
+        neg = 1
+        val = 0 - val
+    }
+
+    result = ""
+    while val > 0 {
+        digit = val % 10
+        val = val / 10
+        // Convert digit to char
+        if digit == 0 { result = "0" + result }
+        else if digit == 1 { result = "1" + result }
+        else if digit == 2 { result = "2" + result }
+        else if digit == 3 { result = "3" + result }
+        else if digit == 4 { result = "4" + result }
+        else if digit == 5 { result = "5" + result }
+        else if digit == 6 { result = "6" + result }
+        else if digit == 7 { result = "7" + result }
+        else if digit == 8 { result = "8" + result }
+        else if digit == 9 { result = "9" + result }
+    }
+
+    if neg != 0 {
+        result = "-" + result
+    }
+
+    return result
+}
