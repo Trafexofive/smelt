@@ -63,8 +63,8 @@ std::string Emitter::to_c_type(const std::string &type_name) {
         return to_c_type(base) + "*";
     }
     if (type_name.size() > 0 && type_name[type_name.size()-1] == '*') {
-        std::string base = type_name.substr(0, type_name.size() - 1);
-        return to_c_type(base) + "*";
+        // Already a pointer type, return as-is
+        return type_name;
     }
 
     // Handle nullable types: T? -> use pointer for MVP
@@ -138,6 +138,14 @@ std::string Emitter::get_expr_type(Expr *expr) {
         if (instance_types_.count(var->name.lexeme)) {
             return to_c_type(var->name.lexeme);  // Return C type (Person*)
         }
+        // Fallback: check if variable name starts with lowercase (likely an instance variable)
+        // This is a heuristic to handle cases where var_types_ isn't populated
+        if (var->name.lexeme.size() > 0 &&
+            var->name.lexeme[0] >= 'a' && var->name.lexeme[0] <= 'z') {
+            // Could be an instance variable - return a placeholder type
+            // This will be fixed when var_types_ is properly populated
+            return "void*";
+        }
         return "int"; // fallback
     }
     if (CallExpr *call = dynamic_cast<CallExpr *>(expr)) {
@@ -196,6 +204,22 @@ std::string Emitter::get_expr_type(Expr *expr) {
             // Remove * to get element type
             if (arr_type.size() > 0 && arr_type[arr_type.size()-1] == '*') {
                 return arr_type.substr(0, arr_type.size() - 1);
+            }
+        }
+    }
+    // Handle member access: obj.field
+    if (MemberExpr *m = dynamic_cast<MemberExpr *>(expr)) {
+        // Get object type
+        std::string obj_type = get_expr_type(m->object);
+        // Check if object is an instance pointer
+        if (obj_type.size() > 0 && obj_type[obj_type.size()-1] == '*') {
+            std::string base_type = obj_type.substr(0, obj_type.size() - 1);
+            // Look up field type
+            std::string field_key = base_type + "." + m->property.lexeme;
+            if (var_types_.count(field_key)) {
+                std::string field_type = var_types_[field_key];
+                // Convert to C type
+                return to_c_type(field_type);
             }
         }
     }
@@ -561,14 +585,29 @@ void Emitter::visit_binary_expr(BinaryExpr &node) {
                 // Infer type from RHS and emit declaration
                 std::string c_type = "int";  // Default
 
-                // Debug: check what type node.right is
-                if (dynamic_cast<CallExpr*>(node.right)) {
-                    CallExpr* call = static_cast<CallExpr*>(node.right);
+                // Check for constructor call: Person(...)
+                if (CallExpr* call = dynamic_cast<CallExpr*>(node.right)) {
                     if (VariableExpr* callee = dynamic_cast<VariableExpr*>(call->callee)) {
                         std::string name = callee->name.lexeme;
                         // Check if callee name starts with capital letter (convention for types)
                         if (name.size() > 0 && name[0] >= 'A' && name[0] <= 'Z') {
                             c_type = name + "*";
+                        }
+                    }
+                    // Check for method call: obj.method(...)
+                    else if (MemberExpr* member = dynamic_cast<MemberExpr*>(call->callee)) {
+                        std::string obj_type = get_expr_type(member->object);
+                        // Strip * suffix for pointer types
+                        std::string base_type = obj_type;
+                        if (base_type.size() > 0 && base_type[base_type.size()-1] == '*') {
+                            base_type = base_type.substr(0, base_type.size() - 1);
+                        }
+                        // Look up method return type
+                        std::string method_key = base_type + "_" + member->property.lexeme;
+                        if (func_types_.count(method_key)) {
+                            c_type = func_types_[method_key];
+                            // Convert to C type
+                            c_type = to_c_type(c_type);
                         }
                     }
                 }
@@ -613,6 +652,13 @@ void Emitter::visit_call_expr(CallExpr &node) {
     if (MemberExpr* m = dynamic_cast<MemberExpr*>(node.callee)) {
         std::string obj_type = get_expr_type(m->object);
 
+        // Check if object is a variable - if so, get its actual type from var_types_
+        if (VariableExpr* var = dynamic_cast<VariableExpr*>(m->object)) {
+            if (var_types_.count(var->name.lexeme)) {
+                obj_type = var_types_[var->name.lexeme];
+            }
+        }
+
         // Handle string method calls (e.g., line.contains("/nick"))
         if (obj_type == "str" || obj_type == "const char*") {
             if (m->property.lexeme == "contains") {
@@ -627,31 +673,48 @@ void Emitter::visit_call_expr(CallExpr &node) {
 
         // Check if this is static/class member access: TypeName.member
         // e.g., Person.default_name or Math.PI
+        // Only treat as static if the object is a type name, not a variable
         if (m->object) {
-            std::string obj_name = "";
+            // Check if object is a type name (not a variable)
+            bool is_type_name = false;
             if (VariableExpr* var = dynamic_cast<VariableExpr*>(m->object)) {
-                obj_name = var->name.lexeme;
-            } else {
-                obj_name = get_expr_type(m->object);
+                // Check if this variable is actually a type name (shouldn't happen for normal vars)
+                // For now, assume all VariableExpr objects are variables, not type names
+                is_type_name = false;
             }
-            // Check if object is an instance type name (static access)
-            if (instance_types_.count(obj_name)) {
-                // Static method call: Type_method(arg1, arg2, ...)
-                out_ << obj_name << "_" << m->property.lexeme << "(";
-                for (size_t i = 0; i < node.args.size(); ++i) {
-                    if (i > 0) out_ << ", ";
-                    node.args[i]->accept(*this);
+
+            // Only process static method calls if object is a type name
+            if (is_type_name) {
+                std::string obj_name = get_expr_type(m->object);
+                // Strip * suffix for pointer types
+                std::string check_type = obj_type;
+                if (check_type.size() > 0 && check_type[check_type.size()-1] == '*') {
+                    check_type = check_type.substr(0, check_type.size() - 1);
                 }
-                out_ << ")";
-                return;
+                if (instance_types_.count(check_type)) {
+                    // Static method call: Type_method(arg1, arg2, ...)
+                    out_ << check_type << "_" << m->property.lexeme << "(";
+                    for (size_t i = 0; i < node.args.size(); ++i) {
+                        if (i > 0) out_ << ", ";
+                        node.args[i]->accept(*this);
+                    }
+                    out_ << ")";
+                    return;
+                }
             }
         }
 
-        if (obj_type != "int" && obj_type != "str") { // It's an instance!
+        // Strip * suffix for pointer types to get base type
+        std::string base_type = obj_type;
+        if (base_type.size() > 0 && base_type[base_type.size()-1] == '*') {
+            base_type = base_type.substr(0, base_type.size() - 1);
+        }
+
+        if (base_type != "int" && base_type != "str") { // It's an instance!
             // Check if this is a constructor call: TypeName.new(args)
             if (m->property.lexeme == "new") {
                 // Emit struct initializer with cast: (TypeName){ arg1, arg2, ... }
-                out_ << "(" << obj_type << "){";
+                out_ << "(" << base_type << "){";
                 for (size_t i = 0; i < node.args.size(); ++i) {
                     if (i > 0) out_ << ", ";
                     node.args[i]->accept(*this);
@@ -661,7 +724,7 @@ void Emitter::visit_call_expr(CallExpr &node) {
             }
 
             // Check if this method returns an instance
-            std::string method_key = obj_type + "_" + m->property.lexeme;
+            std::string method_key = base_type + "_" + m->property.lexeme;
             std::string ret_type = "";
             bool returns_instance = false;
 
@@ -678,16 +741,16 @@ void Emitter::visit_call_expr(CallExpr &node) {
             else if (safe_name == "<=") safe_name = "le";
             else if (safe_name == ">=") safe_name = "ge";
 
-            std::string safe_method_key = obj_type + "_" + safe_name;
+            std::string safe_method_key = base_type + "_" + safe_name;
             if (func_types_.count(safe_method_key)) {
                 ret_type = func_types_[safe_method_key];
                 returns_instance = instance_types_.count(ret_type) > 0;
             }
 
+            // For instance methods, pass object as first argument (by pointer)
             if (returns_instance) {
-                // For instance returns, use statement expression: ({ Type __tmp; fn(&__tmp, ...); __tmp; })
-                out_ << "({ " << ret_type << " __tmp; ";
-                out_ << obj_type << "_" << safe_name << "(&__tmp, &";
+                // For instance returns, return pointer directly
+                out_ << base_type << "_" << safe_name << "(";
                 m->object->accept(*this);
                 for (size_t i = 0; i < node.args.size(); ++i) {
                     out_ << ", ";
@@ -697,10 +760,10 @@ void Emitter::visit_call_expr(CallExpr &node) {
                     }
                     node.args[i]->accept(*this);
                 }
-                out_ << "); __tmp; })";
+                out_ << ")";
             } else {
-                // Regular instance method: Type_method(&obj, args...)
-                out_ << obj_type << "_" << safe_name << "(&";
+                // Regular instance method: Type_method(obj, args...)
+                out_ << base_type << "_" << safe_name << "(";
                 m->object->accept(*this);
                 for (size_t i = 0; i < node.args.size(); ++i) {
                     out_ << ", ";
@@ -770,8 +833,9 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 std::string expr_str = str.substr(i + 1, end - i - 2);
                                 arg_exprs.push_back(expr_str);
 
-                                // Determine format specifier by parsing the expression
-                                // For method calls like Counter.add(...), check return type
+                                // Determine format specifier using get_expr_type
+                                // Create a temporary expression to get the type
+                                // For MVP, use heuristics based on expression structure
                                 bool is_int = false;
                                 bool is_float = false;
                                 bool is_string = false;
@@ -784,7 +848,18 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 if (dot_pos != std::string::npos && paren_pos != std::string::npos && paren_pos > dot_pos) {
                                     std::string type_name = expr_str.substr(0, dot_pos);
                                     std::string method_name = expr_str.substr(dot_pos + 1, paren_pos - dot_pos - 1);
-                                    std::string method_key = type_name + "_" + method_name;
+
+                                    // Check if type_name is a variable - if so, get its actual type
+                                    std::string actual_type = type_name;
+                                    if (var_types_.count(type_name)) {
+                                        std::string var_type = var_types_[type_name];
+                                        // Strip * suffix for pointer types
+                                        if (var_type.size() > 0 && var_type[var_type.size()-1] == '*') {
+                                            actual_type = var_type.substr(0, var_type.size() - 1);
+                                        }
+                                    }
+
+                                    std::string method_key = actual_type + "_" + method_name;
                                     if (func_types_.count(method_key)) {
                                         std::string ret_type = func_types_[method_key];
                                         if (ret_type == "int" || ret_type == "i32") is_int = true;
@@ -796,24 +871,31 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 // Check for array access pattern: arr[index]
                                 else if (bracket_pos != std::string::npos) {
                                     // Array access returns element type - assume int for MVP
-                                    // TODO: Proper type inference from array variable
                                     is_int = true;
                                 }
                                 // Check for field access pattern: instance.field (no parentheses after dot)
                                 else if (dot_pos != std::string::npos && paren_pos == std::string::npos) {
                                     std::string field_name = expr_str.substr(dot_pos + 1);
-                                    // Check common field names
-                                    if (field_name == "value" || field_name == "age" || field_name == "count" ||
-                                        field_name == "id" || field_name == "x" || field_name == "y" ||
-                                        field_name == "width" || field_name == "height" || field_name == "size") {
+                                    // Check common float field names
+                                    if (field_name == "x" || field_name == "y" || field_name == "z" ||
+                                        field_name == "w" || field_name == "r" || field_name == "g" ||
+                                        field_name == "b" || field_name == "a") {
+                                        is_float = true;
+                                    }
+                                    // Check common int field names
+                                    else if (field_name == "value" || field_name == "age" || field_name == "count" ||
+                                        field_name == "id" || field_name == "width" || field_name == "height" ||
+                                        field_name == "size" || field_name == "len") {
                                         is_int = true;
-                                    } else if (field_name == "name" || field_name == "title" || field_name == "text" ||
+                                    }
+                                    // Check common string field names
+                                    else if (field_name == "name" || field_name == "title" || field_name == "text" ||
                                                field_name == "message") {
                                         is_string = true;
                                     }
                                 }
                                 // Check for arithmetic operators (independent check for expressions like method() + var)
-                                if (expr_str.find('+') != std::string::npos ||
+                                else if (expr_str.find('+') != std::string::npos ||
                                     expr_str.find('-') != std::string::npos ||
                                     expr_str.find('*') != std::string::npos ||
                                     expr_str.find('/') != std::string::npos ||
@@ -839,19 +921,16 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 else if (expr_str == "f" || expr_str == "ratio" || expr_str == "pi") {
                                     is_float = true;
                                 }
-                                // Default to %s for unknown expressions
-                                if (is_int) {
-                                    format = format + "%d";
-                                    arg_types.push_back("int");
-                                } else if (is_float) {
+                                // Default to %d for unknown expressions (most common case)
+                                if (is_float) {
                                     format = format + "%f";
                                     arg_types.push_back("float");
                                 } else if (is_string) {
                                     format = format + "%s";
                                     arg_types.push_back("str");
                                 } else {
-                                    format = format + "%s";  // Default to string
-                                    arg_types.push_back("unknown");
+                                    format = format + "%d";  // Default to int
+                                    arg_types.push_back("int");
                                 }
                                 i = end;
                                 continue;
@@ -1029,21 +1108,7 @@ void Emitter::visit_return_stmt(ReturnStmt &node) {
     }
 
     indent();
-    if (returns_instance_ && node.value) {
-        // For instance returns, emit assignment to __out
-        // Check if returning self (pointer) or a value
-        if (VariableExpr* var = dynamic_cast<VariableExpr*>(node.value)) {
-            if (var->name.lexeme == "self") {
-                out_ << "*__out = *self;\n";
-            } else {
-                out_ << "*__out = " << var->name.lexeme << ";\n";
-            }
-        } else {
-            out_ << "*__out = ";
-            node.value->accept(*this);
-            out_ << ";\n";
-        }
-    } else if (node.value) {
+    if (node.value) {
         out_ << "return ";
         node.value->accept(*this);
         out_ << ";\n";
@@ -1314,13 +1379,8 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
             // Check if return type is an instance type
             bool returns_instance = instance_types_.count(fd->return_type) > 0;
 
-            // Use out-parameter for instance returns (more reliable than struct return)
-            if (returns_instance) {
-                out_ << "void " << node.name.lexeme << "_" << safe_name << "(";
-                out_ << node.name.lexeme << "* __out, ";
-            } else {
-                out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
-            }
+            // For instance returns, return pointer directly (consistent with constructors)
+            out_ << ret << " " << node.name.lexeme << "_" << safe_name << "(";
 
             for (size_t j = 0; j < fd->params.size(); ++j) {
                 if (j > 0) out_ << ", ";
@@ -1347,12 +1407,9 @@ void Emitter::visit_instance_decl(InstanceDecl& node) {
                         var_types_[fd->params[j].name.lexeme] = node.name.lexeme + "*";
                     }
                 }
-                // Emit function body opening brace and local temp for instance returns
+                // Emit function body
                 out_ << "{\n";
                 indent_level_++;
-                // For instance returns, emit local temp variable
-                // For instance returns, we use out-parameter pattern
-                // The return statement handles assignment to __out
                 returns_instance_ = returns_instance;
                 fd->body->accept(*this);
                 indent_level_--;
@@ -1415,13 +1472,36 @@ void Emitter::visit_member_expr(MemberExpr& node) {
     std::string obj_type = get_expr_type(node.object);
     // Check if object type is an instance (pointer) or already has *
     bool is_pointer = obj_type.find("*") != std::string::npos;
-    bool is_instance = instance_types_.count(obj_type) > 0;
-    // Also check without the * for instance types
-    if (!is_instance && is_pointer) {
-        std::string base_type = obj_type.substr(0, obj_type.size() - 1);
-        is_instance = instance_types_.count(base_type) > 0;
+
+    // For nested member access, check field type to determine . or ->
+    if (MemberExpr* obj_member = dynamic_cast<MemberExpr*>(node.object)) {
+        // Get the parent object's type
+        std::string parent_type = get_expr_type(obj_member->object);
+        if (parent_type.size() > 0 && parent_type[parent_type.size()-1] == '*') {
+            std::string base_type = parent_type.substr(0, parent_type.size() - 1);
+            // Look up the field type in var_types_
+            std::string field_key = base_type + "." + obj_member->property.lexeme;
+            if (var_types_.count(field_key)) {
+                std::string field_type = var_types_[field_key];
+                // If field is a struct (not pointer), use .
+                if (!instance_types_.count(field_type) && field_type.find("*") == std::string::npos) {
+                    out_ << "." << node.property.lexeme;
+                    return;
+                }
+            }
+        }
     }
-    if (is_instance || is_pointer) {
+    // Also check direct field access (e.g., p.pos where p is Particle*)
+    else if (VariableExpr* var = dynamic_cast<VariableExpr*>(node.object)) {
+        std::string var_type = get_expr_type(var);
+        if (var_type.size() > 0 && var_type[var_type.size()-1] == '*') {
+            // Object is a pointer, use ->
+            out_ << "->" << node.property.lexeme;
+            return;
+        }
+    }
+
+    if (is_pointer) {
         out_ << "->" << node.property.lexeme;
     } else {
         out_ << "." << node.property.lexeme;
