@@ -181,11 +181,7 @@ struct ExternBlock : StatementNode {
     std::vector<FuncDecl*> extern_func_list;
 
     ExternBlock(const std::string& h, const std::vector<FuncDecl*>& f) : hdr(h), extern_func_list(f) {}
-    ~ExternBlock() {
-        for (size_t i = 0; i < extern_func_list.size(); ++i) {
-            delete extern_func_list[i];
-        }
-    }
+    ~ExternBlock();
     void accept(Visitor& v);
 };
 

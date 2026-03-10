@@ -176,6 +176,12 @@ void FuncDecl::accept(Visitor& v) {
     v.visit_func_decl(*this);
 }
 
+ExternBlock::~ExternBlock() {
+    for (size_t i = 0; i < extern_func_list.size(); ++i) {
+        delete extern_func_list[i];
+    }
+}
+
 ArgsDecl::~ArgsDecl() {
     for (size_t i = 0; i < fields.size(); ++i) {
         delete fields[i];
