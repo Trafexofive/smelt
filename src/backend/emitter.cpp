@@ -729,6 +729,10 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                     // Array access returns element type - assume int for MVP
                                     is_int = true;
                                 }
+                                // Check for builtin functions that return string
+                                else if (expr_str.find("substr(") == 0 || expr_str.find("str(") == 0) {
+                                    is_string = true;
+                                }
                                 // Check for field access pattern: instance.field (no parentheses after dot)
                                 else if (dot_pos != std::string::npos && paren_pos == std::string::npos) {
                                     std::string field_name = expr_str.substr(dot_pos + 1);
@@ -771,7 +775,8 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                     is_int = true;
                                 }
                                 else if (expr_str == "msg" || expr_str == "message" || expr_str == "text" ||
-                                         expr_str == "name" || expr_str == "title") {
+                                         expr_str == "name" || expr_str == "title" || expr_str == "sub" ||
+                                         expr_str == "s" || expr_str == "str") {
                                     is_string = true;
                                 }
                                 else if (expr_str == "f" || expr_str == "ratio" || expr_str == "pi") {
@@ -852,14 +857,41 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                 }
                             }
 
-                            // Handle len() builtin
+                            // Handle built-in functions in interpolation
                             if (result.find("len(") == 0) {
-                                // Extract argument: len(arg) -> smelt_str_len(arg)
                                 size_t paren_start = result.find('(');
                                 size_t paren_end = result.rfind(')');
                                 if (paren_start != std::string::npos && paren_end != std::string::npos) {
                                     std::string arg = result.substr(paren_start + 1, paren_end - paren_start - 1);
                                     result = "smelt_str_len(" + arg + ")";
+                                }
+                            } else if (result.find("str(") == 0) {
+                                size_t paren_start = result.find('(');
+                                size_t paren_end = result.rfind(')');
+                                if (paren_start != std::string::npos && paren_end != std::string::npos) {
+                                    std::string arg = result.substr(paren_start + 1, paren_end - paren_start - 1);
+                                    result = "smelt_str_format_int(" + arg + ")";
+                                }
+                            } else if (result.find("contains(") == 0) {
+                                size_t paren_start = result.find('(');
+                                size_t paren_end = result.rfind(')');
+                                if (paren_start != std::string::npos && paren_end != std::string::npos) {
+                                    std::string args = result.substr(paren_start + 1, paren_end - paren_start - 1);
+                                    result = "(smelt_str_contains_cstr_raw(" + args + ") != 0)";
+                                }
+                            } else if (result.find("substr(") == 0) {
+                                size_t paren_start = result.find('(');
+                                size_t paren_end = result.rfind(')');
+                                if (paren_start != std::string::npos && paren_end != std::string::npos) {
+                                    std::string args = result.substr(paren_start + 1, paren_end - paren_start - 1);
+                                    result = "smelt_str_substr(" + args + ")";
+                                }
+                            } else if (result.find("eq(") == 0) {
+                                size_t paren_start = result.find('(');
+                                size_t paren_end = result.rfind(')');
+                                if (paren_start != std::string::npos && paren_end != std::string::npos) {
+                                    std::string args = result.substr(paren_start + 1, paren_end - paren_start - 1);
+                                    result = "smelt_str_eq_raw(" + args + ")";
                                 }
                             }
 
@@ -892,6 +924,68 @@ void Emitter::visit_call_expr(CallExpr &node) {
             if (!node.args.empty()) {
                 out_ << "smelt_str_len(";
                 node.args[0]->accept(*this);
+                out_ << ")";
+                return;
+            }
+        }
+
+        // Built-in str() - convert to string
+        if (v->name.lexeme == "str") {
+            if (!node.args.empty()) {
+                std::string arg_type = get_expr_type(node.args[0]);
+                if (arg_type == "int" || arg_type == "float" || arg_type == "double") {
+                    out_ << "smelt_str_format_";
+                    if (arg_type == "int") {
+                        out_ << "int(";
+                    } else {
+                        out_ << "float(";
+                    }
+                    node.args[0]->accept(*this);
+                    if (arg_type != "int") {
+                        out_ << ", 6";  // Default precision
+                    }
+                    out_ << ")";
+                } else {
+                    // Already a string or unknown, just pass through
+                    node.args[0]->accept(*this);
+                }
+                return;
+            }
+        }
+
+        // Built-in contains() - substring check
+        if (v->name.lexeme == "contains") {
+            if (node.args.size() >= 2) {
+                out_ << "(smelt_str_contains_cstr_raw(";
+                node.args[0]->accept(*this);
+                out_ << ", ";
+                node.args[1]->accept(*this);
+                out_ << ") != 0)";
+                return;
+            }
+        }
+
+        // Built-in substr() - substring extraction
+        if (v->name.lexeme == "substr") {
+            if (node.args.size() >= 3) {
+                out_ << "smelt_str_substr(";
+                node.args[0]->accept(*this);
+                out_ << ", ";
+                node.args[1]->accept(*this);
+                out_ << ", ";
+                node.args[2]->accept(*this);
+                out_ << ")";
+                return;
+            }
+        }
+
+        // Built-in eq() - string equality
+        if (v->name.lexeme == "eq") {
+            if (node.args.size() >= 2) {
+                out_ << "smelt_str_eq_raw(";
+                node.args[0]->accept(*this);
+                out_ << ", ";
+                node.args[1]->accept(*this);
                 out_ << ")";
                 return;
             }
