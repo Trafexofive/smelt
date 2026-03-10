@@ -20,8 +20,10 @@
 
 // Map shortcuts
 #define MAP_NEW() smelt_map_new(16)
-#define MAP_GET(m, k) smelt_map_get_int((m), (k))
+#define MAP_GET(m, k) smelt_map_get((m), (k))
+#define MAP_GET_INT(m, k) smelt_map_get_int((m), (k))
 #define MAP_SET(m, k, v) smelt_map_set_int((m), (k), (v))
+#define MAP_SET_PTR(m, k, v) smelt_map_set((m), (k), (v))
 
 // String shortcuts
 #define STR_CAT(a, b) smelt_str_concat_raw((a), (b))

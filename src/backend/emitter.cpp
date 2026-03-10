@@ -1045,91 +1045,49 @@ void Emitter::visit_call_expr(CallExpr &node) {
                             out_ << ", ";
                             // Convert Smelt expressions to C
                             std::string expr = arg_exprs[j];
+                            std::string result = expr;
 
-                            // Handle map access: m[key] → MAP_GET(m, "key")
-                            size_t bracket_pos = expr.find('[');
-                            if (bracket_pos != std::string::npos) {
-                                // Check if this looks like map access (identifier[identifier])
-                                size_t close_bracket = expr.find(']', bracket_pos);
-                                if (close_bracket != std::string::npos) {
-                                    std::string map_name = expr.substr(0, bracket_pos);
-                                    std::string key = expr.substr(bracket_pos + 1, close_bracket - bracket_pos - 1);
-                                    // Check if key is a simple identifier (not an expression)
-                                    bool is_simple_key = true;
-                                    for (size_t i = 0; i < key.size(); i++) {
-                                        if (!isalnum(key[i]) && key[i] != '_') {
-                                            is_simple_key = false;
-                                            break;
-                                        }
-                                    }
-                                    if (is_simple_key && !key.empty()) {
-                                        out_ << "MAP_GET(" << map_name << ", \"" << key << "\")";
-                                        continue;
-                                    }
-                                }
-                            }
+                            // Handle nested map/array access: store[data][0] or arr[0][1]
+                            // Process from left to right, handling each bracket pair
+                            size_t search_pos = 0;
+                            while (search_pos < result.size()) {
+                                size_t bracket_pos = result.find('[', search_pos);
+                                if (bracket_pos == std::string::npos) break;
 
-                            // Handle method calls with possible operators: Type.method(args) + var -> Type_method(args) + var
-                            // Find all method call patterns and convert them
-                            std::string result = "";
-                            size_t pos = 0;
-                            while (pos < expr.size()) {
-                                size_t dot_pos = expr.find('.', pos);
-                                if (dot_pos == std::string::npos) {
-                                    // No more method calls, append rest
-                                    result += expr.substr(pos);
-                                    break;
-                                }
-                                // Check if there's a parenthesis after the dot
-                                size_t paren_pos = expr.find('(', dot_pos);
-                                if (paren_pos == std::string::npos || paren_pos < dot_pos) {
-                                    // No parenthesis, this is field access - use -> for pointers
-                                    result += expr.substr(pos, dot_pos - pos);
-                                    result += "->";
-                                    pos = dot_pos + 1;
-                                    continue;
-                                }
-                                // Found Type.method( pattern
-                                // Extract type name (everything before the dot that's alphanumeric)
-                                std::string type_name = "";
-                                int type_end = dot_pos - 1;
-                                while (type_end >= 0 && (isalnum(expr[type_end]) || expr[type_end] == '_')) {
-                                    type_name = expr[type_end] + type_name;
-                                    type_end--;
-                                }
-                                // Extract method name (between dot and paren)
-                                std::string method_name = "";
-                                for (size_t i = dot_pos + 1; i < paren_pos && i < expr.size(); i++) {
-                                    if (isalnum(expr[i]) || expr[i] == '_') {
-                                        method_name += expr[i];
+                                // Find matching ]
+                                size_t close_bracket = result.find(']', bracket_pos);
+                                if (close_bracket == std::string::npos) break;
+
+                                std::string obj_name = result.substr(0, bracket_pos);
+                                std::string key = result.substr(bracket_pos + 1, close_bracket - bracket_pos - 1);
+                                std::string rest = (close_bracket + 1 < result.size()) ? result.substr(close_bracket + 1) : "";
+
+                                // Check if key is a simple identifier or number
+                                bool is_simple_key = true;
+                                bool is_numeric = true;
+                                for (size_t i = 0; i < key.size(); i++) {
+                                    if (!isalnum(key[i]) && key[i] != '_') {
+                                        is_simple_key = false;
+                                    }
+                                    if (!isdigit(key[i])) {
+                                        is_numeric = false;
                                     }
                                 }
-                                // Look up actual type if type_name is a variable
-                                std::string actual_type = type_name;
-                                if (var_types_.count(type_name)) {
-                                    std::string var_type = var_types_[type_name];
-                                    if (var_type.size() > 0 && var_type[var_type.size()-1] == '*') {
-                                        actual_type = var_type.substr(0, var_type.size() - 1);
+
+                                if (is_simple_key && !key.empty()) {
+                                    if (is_numeric) {
+                                        // Array access: skip, continue searching
+                                        search_pos = close_bracket + 1;
+                                    } else {
+                                        // Map access: m[key] → ((int*)MAP_GET(m, "key"))
+                                        // Cast to int* for now - proper typing needs type inference
+                                        std::string new_result = "((int*)MAP_GET(" + obj_name + ", \"" + key + "\"))" + rest;
+                                        result = new_result;
+                                        // Restart search from beginning for nested map access
+                                        search_pos = 0;
                                     }
-                                }
-                                // Append everything before the type name
-                                result += expr.substr(pos, type_end + 1 - pos);
-                                // Find closing paren
-                                size_t close_paren = expr.find(')', paren_pos);
-                                std::string args = "";
-                                if (close_paren != std::string::npos) {
-                                    args = expr.substr(paren_pos + 1, close_paren - paren_pos - 1);
-                                    // Emit as actual_type_method_name(type_name, args)
-                                    result += actual_type + "_" + method_name + "(" + type_name;
-                                    if (!args.empty()) {
-                                        result += ", " + args;
-                                    }
-                                    result += ")";
-                                    pos = close_paren + 1;
                                 } else {
-                                    // Malformed, just append
-                                    result += expr.substr(pos);
-                                    break;
+                                    search_pos = close_bracket + 1;
                                 }
                             }
                             out_ << result;
