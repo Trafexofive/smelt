@@ -2,8 +2,22 @@
 
 #include <iostream>
 #include <sstream>
+#include <cstring>
+#include <unistd.h>
 
 namespace smelt {
+
+// ANSI color codes
+#define RED     "\033[31m"
+#define YELLOW  "\033[33m"
+#define BLUE    "\033[34m"
+#define BOLD    "\033[1m"
+#define RESET   "\033[0m"
+
+// Check if output is a terminal
+static bool is_tty() {
+    return isatty(STDERR_FILENO);
+}
 
 ErrorReporter::ErrorReporter() : has_error_(false) {}
 
@@ -22,7 +36,14 @@ void ErrorReporter::set_source(const std::string& file, const std::string& text)
 const int MAX_ERRORS = 10;
 
 void ErrorReporter::error(const std::string& file, int line, int col, const std::string& msg) {
-    if (source_lines_.size() > MAX_ERRORS && has_error_) return; // Cap error reporting
+    if (has_error_) {
+        static int error_count = 1;
+        if (error_count++ >= MAX_ERRORS) {
+            std::cerr << (is_tty() ? BOLD RED : "") << "error: " << (is_tty() ? RESET : "")
+                      << "too many errors, stopping\n";
+            return;
+        }
+    }
     has_error_ = true;
     print_with_excerpt("error", file, line, col, msg);
 }
@@ -37,7 +58,12 @@ bool ErrorReporter::had_error() const {
 
 void ErrorReporter::print_with_excerpt(const char* level, const std::string& file, int line, int col,
                                        const std::string& msg) const {
-    std::cerr << level << ": " << file << ":" << line << ":" << col << ": " << msg << "\n";
+    bool tty = is_tty();
+    const char* color = (strcmp(level, "error") == 0) ? (tty ? BOLD RED : "") : (tty ? BOLD YELLOW : "");
+    const char* reset = tty ? RESET : "";
+
+    std::cerr << color << level << ": " << reset
+              << file << ":" << line << ":" << col << ": " << msg << "\n";
 
     std::map<std::string, std::vector<std::string> >::const_iterator it = source_lines_.find(file);
     if (it == source_lines_.end()) {
@@ -48,15 +74,38 @@ void ErrorReporter::print_with_excerpt(const char* level, const std::string& fil
         return;
     }
 
-    const std::string& src = it->second[(std::vector<std::string>::size_type)(line - 1)];
-    std::cerr << "    " << line << " | " << src << "\n";
-    std::cerr << "      | ";
+    // Show context: line before, error line, line after
+    int start = (line > 1) ? line - 2 : line - 1;
+    int end = (line < (int)it->second.size()) ? line : line - 1;
 
-    int i;
-    for (i = 1; i < col; ++i) {
-        std::cerr << ' ';
+    // Calculate line number width for alignment
+    int line_width = 1;
+    int temp = end + 2;
+    while (temp > 0) { temp /= 10; line_width++; }
+
+    for (int i = start; i <= end; i++) {
+        const std::string& src = it->second[(std::vector<std::string>::size_type)i];
+        bool is_error_line = (i == line - 1);
+
+        // Line number
+        std::cerr << (tty ? BLUE : "") << "  ";
+        for (int j = 0; j < line_width - 1; j++) std::cerr << ' ';
+        std::cerr << (i + 1) << " " << (is_error_line ? ">" : "|") << (tty ? RESET : "") << " ";
+
+        // Source line
+        std::cerr << src << "\n";
+
+        // Error marker
+        if (is_error_line) {
+            std::cerr << (tty ? BLUE : "") << "  ";
+            for (int j = 0; j < line_width; j++) std::cerr << ' ';
+            std::cerr << "| ";
+            for (int j = 1; j < col; ++j) {
+                std::cerr << (src.size() >= (size_t)j && src[(size_t)(j-1)] == '\t' ? '\t' : ' ');
+            }
+            std::cerr << (tty ? BOLD RED : "") << "^\n" << reset;
+        }
     }
-    std::cerr << "^\n";
 }
 
 } // namespace smelt
