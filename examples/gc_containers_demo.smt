@@ -20,6 +20,12 @@ int main() {
     // Array of primitives
     scores = [100, 200, 300]
     print("Scores: {scores[0]}, {scores[1]}, {scores[2]}")
+
+    test[0][0] = 42
+    print("Test: {test[0][0]}")
+    
+    store["exec"][0] = 42
+    print("Test: {store["exec"][0]}")
     
     // Instance with array field
     team = Team("Dev Team", [Person("Carol", 35), Person("Dave", 28)])

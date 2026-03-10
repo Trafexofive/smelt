@@ -137,7 +137,10 @@ int main() {
 
         term.term_flush()
 
-        // Input
+        // Small delay for visibility
+        term.term_sleep(50)
+
+        // Input (non-blocking)
         key = term.term_read_key()
 
         if key == 113 {

@@ -207,6 +207,15 @@ std::string Emitter::get_expr_type(Expr *expr) {
             }
         }
     }
+    // Handle array literals: [1, 2, 3] or [[1,2],[3,4]]
+    if (ArrayLiteralExpr *arr = dynamic_cast<ArrayLiteralExpr *>(expr)) {
+        if (!arr->elements.empty() && arr->elements[0]) {
+            std::string elem_type = get_expr_type(arr->elements[0]);
+            // Return pointer type for array
+            return elem_type + "*";
+        }
+        return "int*";
+    }
     // Handle member access: obj.field
     if (MemberExpr *m = dynamic_cast<MemberExpr *>(expr)) {
         // Get object type
@@ -1107,6 +1116,10 @@ void Emitter::visit_array_literal_expr(ArrayLiteralExpr &node) {
         std::string t = get_expr_type(node.elements[0]);
         if (t == "float" || t == "double") elem_type = "double";
         else if (t == "str" || t == "const char*") elem_type = "const char*";
+        else if (t.find("*") != std::string::npos) {
+            // Element is a pointer/array - use pointer type
+            elem_type = t;
+        }
     }
 
     out_ << "({ " << elem_type << "* __arr = (" << elem_type << "*)smelt_gc_alloc(sizeof(" << elem_type << ") * " << node.elements.size() << "); ";
