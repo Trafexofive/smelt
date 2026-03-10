@@ -103,26 +103,26 @@ int main() {
     
     while running {
         term.term_clear()
-        
+
         frame = frame + 1
-        
+
         // Draw background panel
         draw_box(0, 0, tw, th - 1, "TUI Framework")
-        
+
         // Draw main content box
         draw_box(2, 2, 76, 12, "Main Content")
-        
+
         // Draw labels
         draw_label(5, 4, "Working TUI Demo", 3)  // YELLOW
         draw_label(5, 6, "No broken promises", 2)  // GREEN
         draw_label(5, 8, "Code that compiles", 5)  // MAGENTA
-        
+
         // Draw button
         draw_button(30, 16, 20, "Click Me!", btn_state)
-        
+
         // Draw status panel
         draw_box(2, 20, 76, 3, "Status")
-        
+
         // Frame counter
         frame_str = "Frame: "
         if frame < 10 {
@@ -140,10 +140,16 @@ int main() {
         // Input
         key = term.term_read_key()
 
-        if key == 113 { running = 0 }  // q
-        if key == 27 { running = 0 }   // ESC
+        if key == 113 {
+            running = 0
+        }
+        if key == 27 {
+            running = 0
+        }
         btn_state = 0
-        if key == 32 { btn_state = 1 }  // SPACE
+        if key == 32 {
+            btn_state = 1
+        }
     }
     
     term.term_cursor_show()

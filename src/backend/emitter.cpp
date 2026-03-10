@@ -1362,13 +1362,16 @@ void Emitter::visit_while_stmt(WhileStmt &node) {
     indent();
     out_ << "while (";
     node.condition->accept(*this);
-    out_ << ") \n";
-    if (node.body)
+    out_ << ") {\n";
+    indent_level_++;
+
+    if (node.body) {
         node.body->accept(*this);
-    else {
-        indent();
-        out_ << ";\n";
     }
+
+    indent_level_--;
+    indent();
+    out_ << "}\n";
 }
 
 void Emitter::visit_for_stmt(ForStmt& node) {
