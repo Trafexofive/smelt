@@ -24,6 +24,7 @@ SRC := \
 	src/middle/resolver.cpp \
 	src/middle/irpass.cpp \
 	src/backend/emitter.cpp \
+	src/backend/emitter_types.cpp \
 	src/error/error.cpp
 
 OBJ := $(SRC:src/%.cpp=$(BUILD_DIR)/%.o)
