@@ -965,13 +965,29 @@ Expr* Parser::parse_postfix() {
     while (true) {
         if (match(TOK_LPAREN)) {
             std::vector<Expr*> args;
+            std::vector<std::string> arg_names;
             if (!check(TOK_RPAREN)) {
                 do {
+                    // Check for named argument: name: value
+                    std::string arg_name = "";
+                    if (check(TOK_IDENT)) {
+                        int save_pos = pos_;
+                        advance();
+                        if (check(TOK_COLON)) {
+                            // This is a named argument
+                            arg_name = previous().lexeme;
+                            advance();  // consume ':'
+                        } else {
+                            // Not a named argument, restore position
+                            pos_ = save_pos;
+                        }
+                    }
                     args.push_back(parse_expression());
+                    arg_names.push_back(arg_name);
                 } while (match(TOK_COMMA));
             }
             consume(TOK_RPAREN, "Expect ')' after arguments.");
-            expr = new CallExpr(expr, args);
+            expr = new CallExpr(expr, args, arg_names);
         } else if (match(TOK_DOT)) {
             if (consume(TOK_IDENT, "Expect property name after '.'.")) {
                 Token name = previous();
@@ -981,8 +997,6 @@ Expr* Parser::parse_postfix() {
              Expr* index = parse_expression();
              consume(TOK_RBRACKET, "Expect ']'.");
              // Array access: expr[index]
-             // AST missing IndexExpr.
-             // Use BinaryExpr(LBRACKET, expr, index)? hacky but works for now.
              expr = new BinaryExpr(expr, Token(TOK_LBRACKET, "[", 0, 0), index);
         } else if (match(TOK_PLUS_PLUS)) {
             // Postfix increment: expr++

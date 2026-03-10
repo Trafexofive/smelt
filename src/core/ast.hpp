@@ -61,8 +61,10 @@ struct UnaryExpr : Expr {
 struct CallExpr : Expr {
     Expr* callee;
     std::vector<Expr*> args;
+    std::vector<std::string> arg_names;  // Empty for positional args
 
-    CallExpr(Expr* c, const std::vector<Expr*>& a) : callee(c), args(a) {}
+    CallExpr(Expr* c, const std::vector<Expr*>& a, const std::vector<std::string>& names = std::vector<std::string>())
+        : callee(c), args(a), arg_names(names) {}
     ~CallExpr();
     void accept(Visitor& v);
 };

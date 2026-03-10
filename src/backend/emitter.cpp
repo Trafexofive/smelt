@@ -953,6 +953,23 @@ void Emitter::visit_call_expr(CallExpr &node) {
                                             result = obj_type + "_" + method + "(&" + obj + ")";
                                         }
                                     }
+                                } else {
+                                    // Handle field access: obj.field → obj->field or obj.field
+                                    size_t dot_pos = result.find('.');
+                                    if (dot_pos != std::string::npos) {
+                                        std::string obj = result.substr(0, dot_pos);
+                                        std::string field = result.substr(dot_pos + 1);
+                                        // Check if variable is a pointer
+                                        std::string var_type = "";
+                                        if (var_types_.count(obj)) {
+                                            var_type = var_types_[obj];
+                                        }
+                                        if (var_type.size() > 0 && var_type[var_type.size()-1] == '*') {
+                                            result = obj + "->" + field;
+                                        } else {
+                                            result = obj + "." + field;
+                                        }
+                                    }
                                 }
                             }
 
@@ -1058,6 +1075,8 @@ void Emitter::visit_call_expr(CallExpr &node) {
     for (size_t i = 0; i < node.args.size(); ++i) {
         if (i > 0)
             out_ << ", ";
+        // Named arguments are passed positionally for now
+        // (syntax works, reordering can be added later)
         node.args[i]->accept(*this);
     }
     out_ << ")";

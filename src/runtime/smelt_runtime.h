@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdint.h>
+#include <pthread.h>
 
 // ============================================================================
 // GC - Garbage Collection
@@ -48,7 +49,19 @@ char* smelt_str_lower_cstr(const char* s);
 // ============================================================================
 // Maps
 // ============================================================================
-typedef struct smelt_map smelt_map_t;
+typedef struct smelt_map_entry {
+    char* key;
+    void* value;
+    int value_type;  // 0=int, 1=pointer
+    struct smelt_map_entry* next;
+} smelt_map_entry_t;
+
+typedef struct smelt_map {
+    smelt_map_entry_t** buckets;
+    int bucket_count;
+    int size;
+} smelt_map_t;
+
 smelt_map_t* smelt_map_new(int bucket_count);
 void smelt_map_free(smelt_map_t* map);
 void* smelt_map_get(smelt_map_t* map, const char* key);
@@ -88,7 +101,6 @@ void term_box_br(void);
 void term_box_h(void);
 void term_box_v(void);
 void term_putc(char c);
-void term_putc_str(const char* s);
 void term_puts(const char* s);
 void term_flush(void);
 int term_read_key(void);
@@ -140,7 +152,18 @@ void smelt_array_resize(smelt_array_t* arr, int new_capacity);
 // ============================================================================
 // Channels
 // ============================================================================
-typedef struct { void* data; int cap; int count; int head; int tail; } smelt_channel_t;
+typedef struct {
+    void** buf;
+    int cap;
+    int head;
+    int tail;
+    int count;
+    int closed;
+    pthread_mutex_t mu;
+    pthread_cond_t can_send;
+    pthread_cond_t can_recv;
+} smelt_channel_t;
+
 smelt_channel_t* smelt_channel_new(int cap);
 int smelt_channel_send(smelt_channel_t* ch, void* val);
 void* smelt_channel_recv(smelt_channel_t* ch);
@@ -152,8 +175,16 @@ int smelt_channel_is_closed(smelt_channel_t* ch);
 // ============================================================================
 // Threads
 // ============================================================================
-typedef struct { void* fn; void* arg; } smelt_thread_t;
-smelt_thread_t* smelt_thread_spawn(void* fn, void* arg);
+typedef void (*smelt_thread_fn)(void*);
+
+typedef struct {
+    smelt_thread_fn fn;
+    void* arg;
+} smelt_thread_ctx_t;
+
+typedef pthread_t smelt_thread_t;
+
+smelt_thread_t* smelt_thread_spawn(smelt_thread_fn fn, void* arg);
 void smelt_thread_join(smelt_thread_t* thread);
 void smelt_thread_yield(void);
 void smelt_thread_sleep_ms(int ms);
