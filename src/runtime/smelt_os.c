@@ -1,7 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE
 
-#include "smelt_os.h"
+#include "smelt_runtime.h"
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/time.h>

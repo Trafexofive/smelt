@@ -1,5 +1,4 @@
-#include "smelt_array.h"
-#include "smelt_gc.h"
+#include "smelt_runtime.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>

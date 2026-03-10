@@ -1,4 +1,4 @@
-#include "smelt_math.h"
+#include "smelt_runtime.h"
 
 int smelt_math_clamp_i32(int v, int lo, int hi) {
     if (v < lo) {

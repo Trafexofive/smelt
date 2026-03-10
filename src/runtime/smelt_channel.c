@@ -1,4 +1,4 @@
-#include "smelt_channel.h"
+#include "smelt_runtime.h"
 
 #include <stdlib.h>
 

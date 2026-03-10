@@ -1,7 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "smelt_map.h"
-#include "smelt_gc.h"
+#include "smelt_runtime.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>

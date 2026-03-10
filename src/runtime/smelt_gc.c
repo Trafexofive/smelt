@@ -1,4 +1,4 @@
-#include "smelt_gc.h"
+#include "smelt_runtime.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>

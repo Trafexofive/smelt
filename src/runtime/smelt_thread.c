@@ -1,4 +1,4 @@
-#include "smelt_thread.h"
+#include "smelt_runtime.h"
 
 #include <stdlib.h>
 
