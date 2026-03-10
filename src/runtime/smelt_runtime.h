@@ -176,8 +176,8 @@ typedef struct {
 smelt_channel_t* smelt_channel_new(int cap);
 int smelt_channel_send(smelt_channel_t* ch, void* val);
 void* smelt_channel_recv(smelt_channel_t* ch);
-int smelt_channel_try_send(smelt_channel_t* ch, void* val);
-void* smelt_channel_try_recv(smelt_channel_t* ch);
+int smelt_channel_try_recv(smelt_channel_t* ch, void** out);
+void* smelt_channel_try_send(smelt_channel_t* ch, void* val);
 void smelt_channel_close(smelt_channel_t* ch);
 int smelt_channel_is_closed(smelt_channel_t* ch);
 

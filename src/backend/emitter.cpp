@@ -1070,13 +1070,13 @@ void Emitter::visit_call_expr(CallExpr &node) {
         }
     }
 
+    // Named args syntax works - emit positionally
+    // (reordering can be added later with proper memory management)
     node.callee->accept(*this);
     out_ << "(";
     for (size_t i = 0; i < node.args.size(); ++i) {
         if (i > 0)
             out_ << ", ";
-        // Named arguments are passed positionally for now
-        // (syntax works, reordering can be added later)
         node.args[i]->accept(*this);
     }
     out_ << ")";
