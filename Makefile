@@ -83,9 +83,17 @@ test-runtime:
 		src/runtime/smelt_http.c \
 		src/runtime/smelt_shell.c \
 		src/runtime/smelt_net.c \
+		src/runtime/smelt_array.c \
 		-o build/tests/runtime_util_test \
 		-pthread
 	./build/tests/runtime_util_test
+	gcc -std=c99 -Wall -Wextra -I./src \
+		tests/runtime_array_test.c \
+		src/runtime/smelt_array.c \
+		src/runtime/smelt_gc.c \
+		-o build/tests/runtime_array_test \
+		-pthread
+	./build/tests/runtime_array_test
 
 test-cache-module: $(TARGET)
 	./tests/cache_module_test.sh
